@@ -8,7 +8,7 @@ The module is designed for digitised family booklets, migration stories, ancesto
 
 `1.0.3-beta.6`
 
-This is a public beta package prepared for GitHub. It removes private bundled family books, includes one small demonstration book using the English royal family as sample content and improves the first-run manager workflow, page layout, module settings flow and book image workflow guidance.
+This is a public beta package prepared for GitHub. It includes one small demonstration book using the English royal family as sample content and improves the first-run manager workflow, page layout, module settings flow and book image workflow guidance.
 
 ## Features
 
