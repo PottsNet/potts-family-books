@@ -1,0 +1,129 @@
+<?php
+/** @var string $title */
+/** @var array<string,mixed> $book */
+/** @var array<int,array<string,mixed>> $chapters */
+/** @var array<int,array<string,mixed>> $print_chapters */
+/** @var string $base_url */
+/** @var string $book_home_url */
+/** @var string $cover_image_url */
+/** @var string $generated_date */
+
+$book_title = (string) ($book['title'] ?? 'Family book');
+$book_subtitle = (string) ($book['subtitle'] ?? '');
+$book_author = (string) ($book['author'] ?? '');
+$book_editor = (string) ($book['editor'] ?? '');
+$book_year = (string) ($book['year'] ?? '');
+$book_description = (string) ($book['description'] ?? '');
+$book_about = (string) ($book['about'] ?? '');
+$cover_image_url = (string) ($cover_image_url ?? '');
+$generated_date = (string) ($generated_date ?? '');
+$reading_label = (string) ($book['reading_label'] ?? '');
+$word_count = (int) ($book['word_count'] ?? 0);
+?>
+
+<div class="family-books-print-page">
+    <div class="family-books-print-actions">
+        <a class="btn btn-outline-secondary" href="<?= htmlspecialchars($base_url, ENT_QUOTES, 'UTF-8') ?>">&laquo; Books</a>
+        <a class="btn btn-outline-secondary" href="<?= htmlspecialchars($book_home_url, ENT_QUOTES, 'UTF-8') ?>">Back to book</a>
+        <button class="btn btn-primary" type="button" onclick="window.print()">Print / save as PDF</button>
+    </div>
+
+    <section class="family-books-print-cover">
+        <?php if ($cover_image_url !== '') : ?>
+            <img class="family-books-print-cover-image" src="<?= htmlspecialchars($cover_image_url, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($book_title, ENT_QUOTES, 'UTF-8') ?> cover image">
+        <?php endif ?>
+
+        <h1><?= htmlspecialchars($book_title, ENT_QUOTES, 'UTF-8') ?></h1>
+
+        <?php if ($book_subtitle !== '') : ?>
+            <p class="subtitle"><?= htmlspecialchars($book_subtitle, ENT_QUOTES, 'UTF-8') ?></p>
+        <?php endif ?>
+
+        <p class="family-books-print-meta">
+            <?php if ($book_author !== '') : ?>
+                <?= htmlspecialchars($book_author, ENT_QUOTES, 'UTF-8') ?>
+            <?php endif ?>
+            <?php if ($book_year !== '') : ?>
+                <?= $book_author !== '' ? ' · ' : '' ?><?= htmlspecialchars($book_year, ENT_QUOTES, 'UTF-8') ?>
+            <?php endif ?>
+        </p>
+
+        <?php if ($book_description !== '') : ?>
+            <p><?= htmlspecialchars($book_description, ENT_QUOTES, 'UTF-8') ?></p>
+        <?php endif ?>
+
+        <?php if ($book_about !== '' && $book_about !== $book_description) : ?>
+            <p><?= htmlspecialchars($book_about, ENT_QUOTES, 'UTF-8') ?></p>
+        <?php endif ?>
+
+        <?php if ($reading_label !== '' || $word_count > 0) : ?>
+            <p class="family-books-print-meta">
+                <?php if ($reading_label !== '') : ?>
+                    <?= htmlspecialchars($reading_label, ENT_QUOTES, 'UTF-8') ?>
+                <?php endif ?>
+                <?php if ($word_count > 0) : ?>
+                    <?= $reading_label !== '' ? ' · ' : '' ?><?= htmlspecialchars(number_format($word_count), ENT_QUOTES, 'UTF-8') ?> words
+                <?php endif ?>
+            </p>
+        <?php endif ?>
+
+        <?php if ($book_editor !== '') : ?>
+            <p class="family-books-print-meta">Digital edition edited by <?= htmlspecialchars($book_editor, ENT_QUOTES, 'UTF-8') ?>.</p>
+        <?php endif ?>
+
+        <?php if ($generated_date !== '') : ?>
+            <p class="family-books-print-meta small">Print view generated <?= htmlspecialchars($generated_date, ENT_QUOTES, 'UTF-8') ?>.</p>
+        <?php endif ?>
+    </section>
+
+    <section class="family-books-print-toc">
+        <h2>Contents</h2>
+        <ol>
+            <?php foreach ($print_chapters as $chapter) : ?>
+                <?php
+                $chapter_number = (int) ($chapter['number'] ?? 0);
+                $chapter_slug = (string) ($chapter['slug'] ?? '');
+                $chapter_title = (string) ($chapter['title'] ?? $chapter_slug);
+                ?>
+                <li>
+                    <a href="#chapter-<?= htmlspecialchars($chapter_slug, ENT_QUOTES, 'UTF-8') ?>">
+                        <?= htmlspecialchars($chapter_title, ENT_QUOTES, 'UTF-8') ?>
+                    </a>
+                    <?php if (!empty($chapter['reading_label'])) : ?>
+                        <span class="family-books-print-meta small"> · <?= htmlspecialchars((string) $chapter['reading_label'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <?php endif ?>
+                </li>
+            <?php endforeach ?>
+        </ol>
+    </section>
+
+    <?php foreach ($print_chapters as $chapter) : ?>
+        <?php
+        $chapter_number = (int) ($chapter['number'] ?? 0);
+        $chapter_slug = (string) ($chapter['slug'] ?? '');
+        $chapter_title = (string) ($chapter['title'] ?? $chapter_slug);
+        $chapter_content = (string) ($chapter['content'] ?? '');
+        ?>
+        <section class="family-books-print-chapter" id="chapter-<?= htmlspecialchars($chapter_slug, ENT_QUOTES, 'UTF-8') ?>">
+            <h2>
+                <?php if ($chapter_number > 0) : ?>
+                    Chapter <?= htmlspecialchars((string) $chapter_number, ENT_QUOTES, 'UTF-8') ?>:
+                <?php endif ?>
+                <?= htmlspecialchars($chapter_title, ENT_QUOTES, 'UTF-8') ?>
+            </h2>
+            <?php if (!empty($chapter['reading_label']) || !empty($chapter['word_count'])) : ?>
+                <p class="family-books-print-meta small">
+                    <?php if (!empty($chapter['reading_label'])) : ?>
+                        <?= htmlspecialchars((string) $chapter['reading_label'], ENT_QUOTES, 'UTF-8') ?>
+                    <?php endif ?>
+                    <?php if (!empty($chapter['word_count'])) : ?>
+                        <?= !empty($chapter['reading_label']) ? ' · ' : '' ?><?= htmlspecialchars(number_format((int) $chapter['word_count']), ENT_QUOTES, 'UTF-8') ?> words
+                    <?php endif ?>
+                </p>
+            <?php endif ?>
+            <div class="family-books-chapter">
+                <?= $chapter_content ?>
+            </div>
+        </section>
+    <?php endforeach ?>
+</div>

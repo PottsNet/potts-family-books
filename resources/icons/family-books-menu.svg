@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Family books">
+  <g fill="none" stroke="#1f5f8f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 14c8-4 18-4 24 4 6-8 16-8 24-4v40c-8-4-18-4-24 4-6-8-16-8-24-4z"/>
+    <path d="M32 18v40"/>
+  </g>
+  <g fill="#1f5f8f">
+    <circle cx="23" cy="24" r="4"/><path d="M16 35c1-6 4-8 7-8s6 2 7 8v2H16z"/>
+    <circle cx="41" cy="24" r="4"/><path d="M34 35c1-6 4-8 7-8s6 2 7 8v2H34z"/>
+    <circle cx="18" cy="46" r="3"/><path d="M13 55c1-4 3-6 5-6s4 2 5 6v1H13z"/>
+    <circle cx="32" cy="46" r="3"/><path d="M27 55c1-4 3-6 5-6s4 2 5 6v1H27z"/>
+    <circle cx="46" cy="46" r="3"/><path d="M41 55c1-4 3-6 5-6s4 2 5 6v1H41z"/>
+  </g>
+  <g fill="none" stroke="#1f5f8f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M23 38h18M32 38v5M18 43v-5h28v5"/>
+  </g>
+</svg>

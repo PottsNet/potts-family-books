@@ -1,0 +1,58 @@
+<?php
+
+use Fisharebest\Webtrees\I18N;
+
+/** @var Fisharebest\Webtrees\Individual $individual */
+/** @var array<int,array<string,string|int>> $mentions */
+/** @var string $books_url */
+
+?>
+
+<div class="family-books-individual-mentions">
+    <h2><?= I18N::translate('Mentioned in family books') ?></h2>
+
+    <?php if ($mentions === []) : ?>
+        <p class="text-muted">
+            <?= I18N::translate('No family book mentions have been linked to this individual yet.') ?>
+        </p>
+        <p>
+            <a class="btn btn-primary" href="<?= e($books_url) ?>"><?= I18N::translate('Browse family books') ?></a>
+        </p>
+    <?php else : ?>
+        <p class="text-muted">
+            <?= I18N::translate('These links are generated from the person links added inside the Family Books chapters.') ?>
+        </p>
+
+        <div class="list-group mb-3">
+            <?php foreach ($mentions as $mention) : ?>
+                <a class="list-group-item list-group-item-action" href="<?= e((string) ($mention['url'] ?? '#')) ?>">
+                    <div class="d-flex w-100 justify-content-between gap-3">
+                        <h3 class="h5 mb-1">
+                            <?= e((string) ($mention['book_title'] ?? I18N::translate('Family book'))) ?>
+                        </h3>
+                        <small class="text-muted">
+                            <?= I18N::translate('Chapter %s', (string) ($mention['chapter_number'] ?? '')) ?>
+                        </small>
+                    </div>
+                    <div class="mb-1">
+                        <strong><?= e((string) ($mention['chapter_title'] ?? '')) ?></strong>
+                        <?php if ((int) ($mention['count'] ?? 0) > 1) : ?>
+                            <span class="badge bg-secondary ms-2">
+                                <?= I18N::plural('%s mention', '%s mentions', (int) $mention['count'], I18N::number((int) $mention['count'])) ?>
+                            </span>
+                        <?php endif ?>
+                    </div>
+                    <?php if ((string) ($mention['snippet'] ?? '') !== '') : ?>
+                        <p class="mb-0 text-muted">
+                            <?= e((string) ($mention['snippet'] ?? '')) ?>
+                        </p>
+                    <?php endif ?>
+                </a>
+            <?php endforeach ?>
+        </div>
+
+        <p>
+            <a class="btn btn-primary" href="<?= e($books_url) ?>"><?= I18N::translate('Browse all family books') ?></a>
+        </p>
+    <?php endif ?>
+</div>

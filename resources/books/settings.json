@@ -1,0 +1,11 @@
+{
+    "library_title": "Family books",
+    "library_intro": "Explore digitised family history books, photographs and stories preserved for current and future generations.",
+    "show_example_book": true,
+    "default_book_visibility": "draft",
+    "allow_print_export": true,
+    "show_person_tab": true,
+    "public_search": true,
+    "people_on_cover_limit": 80,
+    "default_image_layout": "thumb-right"
+}

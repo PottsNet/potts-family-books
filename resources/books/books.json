@@ -1,0 +1,50 @@
+{
+    "books": [
+        {
+            "slug": "example-english-royal-family",
+            "title": "Example Book: The English Royal Family",
+            "subtitle": "A demonstration family-history book",
+            "description": "A small sample book showing how chapters, images, notes, headings and genealogy-link examples can be presented in Potts Family Books.",
+            "author": "Sample content",
+            "editor": "",
+            "year": "Example edition",
+            "cover_image": "example-english-royal-family/images/royal-family-sample-cover.png",
+            "hero_image": "example-english-royal-family/images/royal-family-sample-hero.png",
+            "tags": [
+                "Example",
+                "Royal family",
+                "England",
+                "Guide"
+            ],
+            "about": "This bundled book is sample content only. It demonstrates the layout and editing approach without publishing private family material. Delete it, hide it, or adapt it after installing the module.",
+            "published": true,
+            "chapters": [
+                {
+                    "slug": "01-introduction",
+                    "title": "Introduction",
+                    "published": true
+                },
+                {
+                    "slug": "02-norman-and-plantagenet-kings",
+                    "title": "Norman and Plantagenet Kings",
+                    "published": true
+                },
+                {
+                    "slug": "03-tudors-and-stuarts",
+                    "title": "Tudors and Stuarts",
+                    "published": true
+                },
+                {
+                    "slug": "04-victoria-and-the-modern-monarchy",
+                    "title": "Victoria and the Modern Monarchy",
+                    "published": true
+                },
+                {
+                    "slug": "05-how-to-adapt-this-book",
+                    "title": "How to Adapt This Book",
+                    "published": true
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,114 @@
+<?php
+/** @var string $title */
+/** @var array<string,mixed> $book */
+/** @var array<int,array<string,mixed>> $chapters */
+/** @var array<string,mixed> $chapter */
+/** @var int|null $chapter_index */
+/** @var int $chapter_count */
+/** @var string $content */
+/** @var string $base_url */
+/** @var string|null $previous_url */
+/** @var string|null $previous_text */
+/** @var string|null $next_url */
+/** @var string|null $next_text */
+/** @var bool $can_manage */
+/** @var string|null $manage_book_url */
+/** @var string|null $manage_chapter_url */
+/** @var string|null $print_url */
+
+$book_slug = (string) ($book['slug'] ?? '');
+$current_chapter_slug = (string) ($chapter['slug'] ?? '');
+$book_index_url = $base_url;
+$book_home_url = (string) ($book['book_url'] ?? $base_url);
+$print_url = (string) ($print_url ?? '');
+$reading_label = (string) ($chapter['reading_label'] ?? '');
+$word_count = (int) ($chapter['word_count'] ?? 0);
+?>
+
+<div class="family-books-page">
+    <p class="small mb-3">
+        <a href="<?= htmlspecialchars($book_index_url, ENT_QUOTES, 'UTF-8') ?>">Books</a>
+        &raquo;
+        <a href="<?= htmlspecialchars($book_home_url, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) ($book['title'] ?? 'Family book'), ENT_QUOTES, 'UTF-8') ?></a>
+        <?php if (!empty($can_manage) && !empty($manage_book_url)) : ?>
+            &middot; <a href="<?= htmlspecialchars((string) $manage_book_url, ENT_QUOTES, 'UTF-8') ?>">Edit book details</a>
+        <?php endif ?>
+        <?php if ($print_url !== '') : ?>
+            &middot; <a href="<?= htmlspecialchars($print_url, ENT_QUOTES, 'UTF-8') ?>">Print / export book</a>
+        <?php endif ?>
+        <?php if (!empty($can_manage) && !empty($manage_chapter_url)) : ?>
+            &middot; <a href="<?= htmlspecialchars((string) $manage_chapter_url, ENT_QUOTES, 'UTF-8') ?>">Edit this chapter</a>
+        <?php endif ?>
+    </p>
+
+    <h2><?= htmlspecialchars((string) ($book['title'] ?? 'Family book'), ENT_QUOTES, 'UTF-8') ?></h2>
+
+    <?php if (!empty($book['subtitle'])) : ?>
+        <p class="lead text-muted"><?= htmlspecialchars((string) $book['subtitle'], ENT_QUOTES, 'UTF-8') ?></p>
+    <?php endif ?>
+
+    <div class="row">
+        <aside class="col-md-3 mb-4">
+            <div class="family-books-toc card">
+                <div class="card-header">Contents</div>
+                <div class="list-group list-group-flush">
+                    <a class="list-group-item list-group-item-action" href="<?= htmlspecialchars($book_home_url, ENT_QUOTES, 'UTF-8') ?>">Book cover</a>
+                    <?php foreach ($chapters as $toc_chapter) : ?>
+                        <?php
+                        $toc_slug = (string) ($toc_chapter['slug'] ?? '');
+                        $toc_url = (string) ($toc_chapter['url'] ?? '#');
+                        $is_current = $toc_slug === $current_chapter_slug;
+                        ?>
+                        <a class="list-group-item list-group-item-action<?= $is_current ? ' active' : '' ?>" href="<?= htmlspecialchars($toc_url, ENT_QUOTES, 'UTF-8') ?>">
+                            <?= htmlspecialchars((string) ($toc_chapter['title'] ?? $toc_slug), ENT_QUOTES, 'UTF-8') ?>
+                        </a>
+                    <?php endforeach ?>
+                </div>
+            </div>
+        </aside>
+
+        <main class="col-md-9">
+            <article class="family-books-chapter card">
+                <div class="card-body">
+                    <header class="family-books-chapter-header">
+                        <?php if ($chapter_index !== null && $chapter_count > 0) : ?>
+                            <div class="family-books-chapter-kicker">Chapter <?= htmlspecialchars((string) $chapter_index, ENT_QUOTES, 'UTF-8') ?> of <?= htmlspecialchars((string) $chapter_count, ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif ?>
+                        <?php if ($reading_label !== '' || $word_count > 0) : ?>
+                            <div class="family-books-reading-meta mb-2">
+                                <?php if ($reading_label !== '') : ?>
+                                    <span class="family-books-reading-pill"><?= htmlspecialchars($reading_label, ENT_QUOTES, 'UTF-8') ?></span>
+                                <?php endif ?>
+                                <?php if ($word_count > 0) : ?>
+                                    <span class="family-books-reading-pill"><?= htmlspecialchars(number_format($word_count), ENT_QUOTES, 'UTF-8') ?> words</span>
+                                <?php endif ?>
+                            </div>
+                        <?php endif ?>
+                        <div class="d-flex justify-content-between align-items-start gap-3">
+                            <h3 class="mb-0"><?= htmlspecialchars((string) ($chapter['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?></h3>
+                            <?php if (!empty($can_manage) && !empty($manage_chapter_url)) : ?>
+                                <a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars((string) $manage_chapter_url, ENT_QUOTES, 'UTF-8') ?>">Edit chapter</a>
+                            <?php endif ?>
+                        </div>
+                    </header>
+                    <?= $content ?>
+                </div>
+            </article>
+
+            <nav class="family-books-nav" aria-label="Chapter navigation">
+                <div>
+                    <?php if ($previous_url !== null) : ?>
+                        <a class="btn btn-outline-secondary" href="<?= htmlspecialchars($previous_url, ENT_QUOTES, 'UTF-8') ?>">&laquo; <?= htmlspecialchars((string) $previous_text, ENT_QUOTES, 'UTF-8') ?></a>
+                    <?php else : ?>
+                        <a class="btn btn-outline-secondary" href="<?= htmlspecialchars($book_home_url, ENT_QUOTES, 'UTF-8') ?>">&laquo; Book cover</a>
+                    <?php endif ?>
+                </div>
+                <div>
+                    <?php if ($next_url !== null) : ?>
+                        <a class="btn btn-outline-secondary" href="<?= htmlspecialchars($next_url, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) $next_text, ENT_QUOTES, 'UTF-8') ?> &raquo;</a>
+                    <?php endif ?>
+                </div>
+            </nav>
+        </main>
+    </div>
+</div>

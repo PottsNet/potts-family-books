@@ -1,0 +1,2047 @@
+<?php
+/** @var string $title */
+/** @var array<int,array<string,mixed>> $books */
+/** @var array<string,mixed>|null $edit_book */
+/** @var array<string,mixed>|null $edit_chapter */
+/** @var string $edit_chapter_content */
+/** @var string $edit_chapter_file */
+/** @var bool $edit_chapter_writable */
+/** @var array<int,array<string,string|int>> $edit_chapter_backups */
+/** @var array<string,string|int>|null $selected_backup */
+/** @var array<string,string> $edit_chapter_note */
+/** @var array<string,string> $chapter_status_options */
+/** @var string $chapter_notes_file */
+/** @var array<string,mixed> $research_dashboard */
+/** @var array<int,array<string,string>> $edit_book_images */
+/** @var array<int,array{xref:string,name:string,lifespan:string}> $person_index */
+/** @var array<int,array<string,string|int>> $family_index */
+/** @var array<int,array<string,string|int>> $source_index */
+/** @var array<int,array<string,mixed>> $person_media_index */
+/** @var array<string,string> $media_fact_index */
+/** @var string $media_download_url_template */
+/** @var string $base_url */
+/** @var string $manage_url */
+/** @var array<int,string> $messages */
+/** @var array<int,string> $errors */
+/** @var string $books_file */
+/** @var string $books_root */
+/** @var bool $is_writable */
+/** @var array<string,mixed> $settings */
+/** @var array<string,mixed> $health_report */
+/** @var string $settings_file */
+/** @var string $maintenance_report_file */
+/** @var array<string,mixed> $stable_release_summary */
+
+$fb_csv_tags = static function (array $tags): string {
+    return implode(', ', array_map(static fn($tag): string => (string) $tag, $tags));
+};
+
+$selected_book_slug = $edit_book !== null ? (string) ($edit_book['slug'] ?? '') : '';
+$selected_book_chapters = $edit_book !== null && is_array($edit_book['chapters'] ?? null) ? $edit_book['chapters'] : [];
+$selected_book_images = isset($edit_book_images) && is_array($edit_book_images) ? $edit_book_images : [];
+$is_chapter_editing = $edit_chapter !== null;
+$selected_book_title = $edit_book !== null ? (string) ($edit_book['title'] ?? 'Selected book') : '';
+$selected_book_manage_url = $edit_book !== null ? (string) ($edit_book['edit_url'] ?? $manage_url) : $manage_url;
+$selected_book_view_url = $edit_book !== null ? (string) ($edit_book['book_url'] ?? $base_url) : $base_url;
+$edit_chapter_backups = isset($edit_chapter_backups) && is_array($edit_chapter_backups) ? $edit_chapter_backups : [];
+$selected_backup = isset($selected_backup) && is_array($selected_backup) ? $selected_backup : null;
+$edit_chapter_note = isset($edit_chapter_note) && is_array($edit_chapter_note) ? $edit_chapter_note : ['status' => 'needs-review', 'note' => '', 'updated' => ''];
+$chapter_status_options = isset($chapter_status_options) && is_array($chapter_status_options) ? $chapter_status_options : ['needs-review' => 'Needs review', 'ready' => 'Ready'];
+$chapter_notes_file = isset($chapter_notes_file) ? (string) $chapter_notes_file : '';
+$research_dashboard = isset($research_dashboard) && is_array($research_dashboard) ? $research_dashboard : [];
+$current_chapter_edit_url = $edit_chapter !== null ? (string) ($edit_chapter['edit_url'] ?? $selected_book_manage_url) : $selected_book_manage_url;
+$backup_preview_url = static function (string $backup_id) use ($current_chapter_edit_url): string {
+    $separator = strpos($current_chapter_edit_url, '?') === false ? '?' : '&';
+    return $current_chapter_edit_url . $separator . http_build_query(['backup' => $backup_id]);
+};
+$person_index = isset($person_index) && is_array($person_index) ? $person_index : [];
+$family_index = isset($family_index) && is_array($family_index) ? $family_index : [];
+$source_index = isset($source_index) && is_array($source_index) ? $source_index : [];
+$person_media_index = isset($person_media_index) && is_array($person_media_index) ? $person_media_index : [];
+$media_fact_index = isset($media_fact_index) && is_array($media_fact_index) ? $media_fact_index : [];
+$media_download_url_template = isset($media_download_url_template) ? (string) $media_download_url_template : '';
+$settings = isset($settings) && is_array($settings) ? $settings : [];
+$health_report = isset($health_report) && is_array($health_report) ? $health_report : [];
+$health_summary = isset($health_report['summary']) && is_array($health_report['summary']) ? $health_report['summary'] : [];
+$default_image_layout = (string) ($settings['default_image_layout'] ?? 'thumb-right');
+$settings_file = isset($settings_file) ? (string) $settings_file : '';
+$maintenance_report_file = isset($maintenance_report_file) ? (string) $maintenance_report_file : '';
+$stable_release_summary = isset($stable_release_summary) && is_array($stable_release_summary) ? $stable_release_summary : [];
+$stable_health_ok = (int) ($stable_release_summary['health_issue_count'] ?? 0) === 0;
+$stable_writable_ok = !empty($stable_release_summary['books_writable']);
+$settings_checked = static fn(string $key): string => !empty($settings[$key]) ? 'checked' : '';
+$default_book_visibility = (string) ($settings['default_book_visibility'] ?? 'draft');
+$new_book_published_checked = $default_book_visibility === 'published' ? 'checked' : '';
+$library_title_value = (string) ($settings['library_title'] ?? 'Family books');
+$library_intro_value = (string) ($settings['library_intro'] ?? '');
+$status_class = static fn(string $status): string => 'status-' . preg_replace('/[^a-z0-9-]/', '', strtolower($status));
+$research_status_counts = isset($research_dashboard['status_counts']) && is_array($research_dashboard['status_counts']) ? $research_dashboard['status_counts'] : [];
+$research_needs_attention = isset($research_dashboard['needs_attention']) && is_array($research_dashboard['needs_attention']) ? $research_dashboard['needs_attention'] : [];
+$research_percent_complete = (int) ($research_dashboard['percent_complete'] ?? 0);
+$research_total_chapters = (int) ($research_dashboard['total_chapters'] ?? 0);
+$research_complete_chapters = (int) ($research_dashboard['complete_chapters'] ?? 0);
+$research_noted_chapters = (int) ($research_dashboard['noted_chapters'] ?? 0);
+$research_last_update = (string) ($research_dashboard['last_update'] ?? '');
+$selected_book_research = [];
+if ($selected_book_slug !== '' && isset($research_dashboard['books']) && is_array($research_dashboard['books']) && isset($research_dashboard['books'][$selected_book_slug]) && is_array($research_dashboard['books'][$selected_book_slug])) {
+    $selected_book_research = $research_dashboard['books'][$selected_book_slug];
+}
+$workspace_class = 'family-books-manage-workspace';
+if ($is_chapter_editing) {
+    $workspace_class .= ' family-books-manage-workspace-editing';
+} elseif ($edit_book === null) {
+    $workspace_class .= ' family-books-manage-workspace-start';
+} else {
+    $workspace_class .= ' family-books-manage-workspace-selected';
+}
+$book_image_folder_label = $selected_book_slug !== '' ? 'resources/books/' . $selected_book_slug . '/images/' : 'resources/books/[book-slug]/images/';
+
+?>
+
+<div class="family-books-manage">
+    <p class="small mb-3">
+        <a href="<?= htmlspecialchars($base_url, ENT_QUOTES, 'UTF-8') ?>">Books</a>
+        &raquo; <a href="<?= htmlspecialchars($manage_url, ENT_QUOTES, 'UTF-8') ?>">Manage books</a>
+        <?php if ($edit_book !== null) : ?>
+            &raquo; <a href="<?= htmlspecialchars($selected_book_manage_url, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($selected_book_title, ENT_QUOTES, 'UTF-8') ?></a>
+        <?php endif ?>
+        <?php if ($is_chapter_editing) : ?>
+            &raquo; Edit chapter
+        <?php endif ?>
+    </p>
+
+    <?php if ($is_chapter_editing) : ?>
+        <h2>Edit chapter</h2>
+        <p class="lead text-muted mb-3">Focused editing mode for the selected chapter. Book details, new book creation and chapter setup are kept on the main management pages.</p>
+        <p class="mb-3">
+            <a class="btn btn-outline-secondary btn-sm" href="<?= htmlspecialchars($selected_book_manage_url, ENT_QUOTES, 'UTF-8') ?>">Back to manage this book</a>
+            <a class="btn btn-outline-secondary btn-sm" href="<?= htmlspecialchars($selected_book_view_url, ENT_QUOTES, 'UTF-8') ?>">View book cover</a>
+            <?php if (!empty($edit_chapter['url'])) : ?>
+                <a class="btn btn-outline-secondary btn-sm" href="<?= htmlspecialchars((string) $edit_chapter['url'], ENT_QUOTES, 'UTF-8') ?>">View chapter</a>
+            <?php endif ?>
+        </p>
+    <?php else : ?>
+        <h2>Manage family books</h2>
+        <p class="lead text-muted">Create and manage digital family-history books, chapters, images and links from inside webtrees.</p>
+        <p class="family-books-admin-actions mb-3">
+            <a class="btn btn-primary" href="#family-books-create-book">Create a new book</a>
+            <a class="btn btn-outline-secondary" href="#family-books-existing-books">Manage existing books</a>
+            <a class="btn btn-outline-secondary" href="<?= htmlspecialchars($base_url, ENT_QUOTES, 'UTF-8') ?>">View library</a>
+        </p>
+    <?php endif ?>
+
+    <?php foreach ($messages as $message) : ?>
+        <div class="alert alert-success"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></div>
+    <?php endforeach ?>
+
+    <?php foreach ($errors as $error) : ?>
+        <div class="alert alert-danger"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
+    <?php endforeach ?>
+
+    <?php if (!$is_writable) : ?>
+        <div class="alert alert-warning">
+            The book files may not be writable by the web server. You can still view this page, but saving changes may fail until file permissions are adjusted.
+        </div>
+    <?php endif ?>
+
+
+    <?php if (!$is_chapter_editing) : ?>
+        <div class="card mb-3 family-books-getting-started">
+            <div class="card-header"><strong>Getting started</strong></div>
+            <div class="card-body">
+                <div class="row g-3 align-items-stretch">
+                    <div class="col-md-8">
+                        <ol class="mb-0">
+                            <li>Create a book with a title, slug and short description.</li>
+                            <li>Open the book with <strong>Manage</strong> to add chapters and photos.</li>
+                            <li>Upload images into the book's own image folder.</li>
+                            <li>Insert uploaded photos, people, families, sources or media while editing chapters.</li>
+                            <li>Publish the book when you are ready for visitors to see it.</li>
+                        </ol>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="alert alert-info mb-0">
+                            <strong>First time here?</strong><br>
+                            The bundled English Royal Family book is only a sample. You can hide it in the module settings page or delete it after you create your own book.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-3 family-books-photo-workflow">
+            <div class="card-header"><strong>How photos work</strong></div>
+            <div class="card-body">
+                <div class="family-books-photo-steps">
+                    <div>
+                        <strong>1. Open a book</strong>
+                        <p>Click <strong>Manage</strong> beside a book. Photos belong to a specific book, so the upload tools appear after a book is selected.</p>
+                    </div>
+                    <div>
+                        <strong>2. Upload photos</strong>
+                        <p>Use the <strong>Book images</strong> panel. Uploaded files are saved under <code><?= htmlspecialchars($book_image_folder_label, ENT_QUOTES, 'UTF-8') ?></code>.</p>
+                    </div>
+                    <div>
+                        <strong>3. Insert in chapters</strong>
+                        <p>Edit a chapter, choose an uploaded image from the editor tools, select a layout and click <strong>Insert image</strong>. webtrees media can also be inserted without copying the file.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    <?php endif ?>
+
+    <div class="<?= htmlspecialchars($workspace_class, ENT_QUOTES, 'UTF-8') ?>">
+        <section class="<?= $is_chapter_editing ? 'family-books-main-column family-books-main-column-full' : 'family-books-main-column' ?>">
+            <?php if (!$is_chapter_editing) : ?>
+            <div class="card family-books-existing-card" id="family-books-existing-books">
+                <div class="card-header family-books-card-header-split"><strong>Manage existing books</strong><span class="small text-muted">Open a book to edit chapters, upload photos or change its cover.</span></div>
+                <div class="list-group list-group-flush">
+                    <?php if ($books === []) : ?>
+                        <div class="list-group-item text-muted">No books have been created yet. Use the Create new book section below to start.</div>
+                    <?php endif ?>
+                    <?php foreach ($books as $book) : ?>
+                        <div class="list-group-item">
+                            <div class="d-flex justify-content-between align-items-start gap-3">
+                                <div>
+                                    <strong><?= htmlspecialchars((string) ($book['title'] ?? 'Untitled book'), ENT_QUOTES, 'UTF-8') ?></strong>
+                                    <?php if (($book['published'] ?? true) === false) : ?>
+                                        <span class="family-books-draft-badge">Draft</span>
+                                    <?php endif ?>
+                                    <div class="small text-muted">
+                                        <?= htmlspecialchars((string) ($book['slug'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                        &middot; <?= htmlspecialchars((string) ($book['chapter_count'] ?? 0), ENT_QUOTES, 'UTF-8') ?> chapters
+                                        &middot; <?= htmlspecialchars((string) ($book['folder_path'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                    </div>
+                                </div>
+                                <div class="text-nowrap family-books-book-actions">
+                                    <a class="btn btn-sm btn-outline-secondary" href="<?= htmlspecialchars((string) ($book['book_url'] ?? '#'), ENT_QUOTES, 'UTF-8') ?>">View</a>
+                                    <a class="btn btn-sm btn-primary" href="<?= htmlspecialchars((string) ($book['edit_url'] ?? '#'), ENT_QUOTES, 'UTF-8') ?>">Manage</a>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach ?>
+                </div>
+            </div>
+            <?php endif ?>
+
+            <?php if ($edit_book !== null) : ?>
+                <?php $tags = is_array($edit_book['tags'] ?? null) ? $edit_book['tags'] : []; ?>
+                <?php if (!$is_chapter_editing) : ?>
+                <div class="card family-books-selected-book-summary">
+                    <div class="card-body">
+                        <div>
+                            <div class="small text-muted text-uppercase">Selected book</div>
+                            <h3><?= htmlspecialchars($selected_book_title !== '' ? $selected_book_title : (string) ($edit_book['title'] ?? 'Untitled book'), ENT_QUOTES, 'UTF-8') ?></h3>
+                            <p class="mb-0 text-muted">Manage the book details, upload photos, organise chapters and publish when ready.</p>
+                        </div>
+                        <div class="family-books-selected-book-actions">
+                            <a class="btn btn-outline-secondary btn-sm" href="<?= htmlspecialchars($selected_book_view_url, ENT_QUOTES, 'UTF-8') ?>">View book</a>
+                            <a class="btn btn-outline-secondary btn-sm" href="#family-books-book-images">Upload photos</a>
+                            <a class="btn btn-outline-secondary btn-sm" href="#family-books-chapters">Chapters</a>
+                        </div>
+                    </div>
+                </div>
+
+                <form method="post" action="<?= htmlspecialchars($manage_url, ENT_QUOTES, 'UTF-8') ?>" class="card">
+                    <div class="card-header"><strong>Edit book details</strong></div>
+                    <div class="card-body">
+                        <?php if (function_exists('csrf_field')) : ?>
+                            <?= csrf_field() ?>
+                        <?php endif ?>
+                        <input type="hidden" name="action" value="update-book">
+                        <input type="hidden" name="slug" value="<?= htmlspecialchars($selected_book_slug, ENT_QUOTES, 'UTF-8') ?>">
+
+                        <div class="form-grid">
+                            <div class="mb-3">
+                                <label class="form-label">Title</label>
+                                <input class="form-control" name="title" value="<?= htmlspecialchars((string) ($edit_book['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Subtitle</label>
+                                <input class="form-control" name="subtitle" value="<?= htmlspecialchars((string) ($edit_book['subtitle'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Author / compiler</label>
+                                <input class="form-control" name="author" value="<?= htmlspecialchars((string) ($edit_book['author'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Digital editor</label>
+                                <input class="form-control" name="editor" value="<?= htmlspecialchars((string) ($edit_book['editor'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Year</label>
+                                <input class="form-control" name="year" value="<?= htmlspecialchars((string) ($edit_book['year'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Tags, comma separated</label>
+                                <input class="form-control" name="tags" value="<?= htmlspecialchars($fb_csv_tags($tags), ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Short description</label>
+                            <textarea class="form-control" name="description"><?= htmlspecialchars((string) ($edit_book['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">About this book</label>
+                            <textarea class="form-control" name="about"><?= htmlspecialchars((string) ($edit_book['about'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
+                        </div>
+
+                        <div class="form-grid">
+                            <div class="mb-3">
+                                <label class="form-label">Cover image path</label>
+                                <input class="form-control" id="family-books-cover-image" name="cover_image" value="<?= htmlspecialchars((string) ($edit_book['cover_image'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                                <div class="form-text">Example: example-english-royal-family/images/royal-family-sample-cover.png</div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Hero image path</label>
+                                <input class="form-control" id="family-books-hero-image" name="hero_image" value="<?= htmlspecialchars((string) ($edit_book['hero_image'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                        </div>
+
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="published" name="published" value="1" <?= ($edit_book['published'] ?? true) ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="published">Published</label>
+                        </div>
+
+                        <div id="family-books-book-detail-status" class="alert alert-info py-2 d-none" role="status"></div>
+
+                        <button class="btn btn-primary" type="submit">Save book details</button>
+                        <a class="btn btn-outline-secondary" href="<?= htmlspecialchars($manage_url, ENT_QUOTES, 'UTF-8') ?>">Cancel</a>
+                    </div>
+                </form>
+                <?php endif ?>
+
+                <?php if (!$is_chapter_editing) : ?>
+                <div class="card family-books-image-manager" id="family-books-book-images">
+                    <div class="card-header family-books-card-header-split"><strong>Book images</strong><span class="small text-muted">Upload once, then reuse in chapters, covers and hero images.</span></div>
+                    <div class="card-body">
+                        <div class="alert alert-info family-books-upload-help">
+                            Uploaded photos are stored in <code><?= htmlspecialchars($book_image_folder_label, ENT_QUOTES, 'UTF-8') ?></code>. After upload, edit a chapter and use <strong>Insert image</strong> to place the photo in the text. The image cards below can also copy the chapter image path for manual use. The image cards below can also copy the chapter image path for manual use.
+                        </div>
+                        <form method="post" action="<?= htmlspecialchars((string) ($edit_book['edit_url'] ?? $manage_url), ENT_QUOTES, 'UTF-8') ?>" enctype="multipart/form-data" class="mb-3">
+                            <?php if (function_exists('csrf_field')) : ?>
+                                <?= csrf_field() ?>
+                            <?php endif ?>
+                            <input type="hidden" name="action" value="upload-image">
+                            <input type="hidden" name="book_slug" value="<?= htmlspecialchars($selected_book_slug, ENT_QUOTES, 'UTF-8') ?>">
+                            <input type="hidden" name="MAX_FILE_SIZE" value="8000000">
+                            <label class="form-label">Upload image for this book</label>
+                            <div class="input-group">
+                                <input class="form-control" type="file" name="image_upload" accept="image/jpeg,image/png,image/gif,image/webp">
+                                <button class="btn btn-primary" type="submit">Upload</button>
+                            </div>
+                            <div class="form-text">Uploaded files are saved into this book's images folder and can be inserted into chapters. Use JPG, PNG, GIF or WEBP images under 8 MB. Larger scans should still be resized for faster page loading.</div>
+                        </form>
+
+                        <?php if ($selected_book_images === []) : ?>
+                            <p class="text-muted mb-0">No images were found for this book yet.</p>
+                        <?php else : ?>
+                            <div class="family-books-image-grid">
+                                <?php foreach ($selected_book_images as $image) : ?>
+                                    <div class="family-books-image-card">
+                                        <img src="<?= htmlspecialchars((string) ($image['url'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" alt="">
+                                        <div class="small mt-2"><?= htmlspecialchars((string) ($image['label'] ?? $image['relative'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
+                                        <?php if (!empty($image['source'])) : ?>
+                                            <div class="small text-muted"><?= htmlspecialchars((string) $image['source'], ENT_QUOTES, 'UTF-8') ?></div>
+                                        <?php endif ?>
+                                        <div class="btn-group-vertical w-100 mt-2" role="group">
+                                            <button class="btn btn-sm btn-outline-primary family-books-copy-path" type="button" data-copy="<?= htmlspecialchars((string) ($image['chapter_src'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">Copy chapter path</button>
+                                            <button class="btn btn-sm btn-outline-secondary family-books-set-cover" type="button" data-path="<?= htmlspecialchars((string) ($image['book_path'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">Set as cover</button>
+                                            <button class="btn btn-sm btn-outline-secondary family-books-set-hero" type="button" data-path="<?= htmlspecialchars((string) ($image['book_path'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">Set as hero</button>
+                                        </div>
+                                    </div>
+                                <?php endforeach ?>
+                            </div>
+                        <?php endif ?>
+                    </div>
+                </div>
+                <?php endif ?>
+
+                <?php if (!$is_chapter_editing) : ?>
+                <?php if ($selected_book_research !== []) : ?>
+                    <?php
+                        $book_percent = (int) ($selected_book_research['percent_complete'] ?? 0);
+                        $book_counts = isset($selected_book_research['status_counts']) && is_array($selected_book_research['status_counts']) ? $selected_book_research['status_counts'] : [];
+                    ?>
+                    <div class="family-books-book-research-summary">
+                        <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap">
+                            <div>
+                                <strong>Research progress for this book</strong>
+                                <div class="small text-muted"><?= htmlspecialchars((string) ($selected_book_research['complete'] ?? 0), ENT_QUOTES, 'UTF-8') ?> of <?= htmlspecialchars((string) ($selected_book_research['total'] ?? 0), ENT_QUOTES, 'UTF-8') ?> chapters are Ready or Published. <?= htmlspecialchars((string) ($selected_book_research['noted'] ?? 0), ENT_QUOTES, 'UTF-8') ?> chapters have private notes.</div>
+                            </div>
+                            <div style="min-width:160px;">
+                                <div class="text-end small fw-bold"><?= htmlspecialchars((string) $book_percent, ENT_QUOTES, 'UTF-8') ?>%</div>
+                                <div class="progress" role="progressbar" aria-valuenow="<?= htmlspecialchars((string) $book_percent, ENT_QUOTES, 'UTF-8') ?>" aria-valuemin="0" aria-valuemax="100">
+                                    <div class="progress-bar" style="width: <?= htmlspecialchars((string) max(0, min(100, $book_percent)), ENT_QUOTES, 'UTF-8') ?>%"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-2">
+                            <?php foreach ($chapter_status_options as $status_value => $status_label) : ?>
+                                <?php $count = (int) ($book_counts[$status_value] ?? 0); ?>
+                                <span class="family-books-status-badge <?= htmlspecialchars($status_class((string) $status_value), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) $status_label, ENT_QUOTES, 'UTF-8') ?>: <?= htmlspecialchars((string) $count, ENT_QUOTES, 'UTF-8') ?></span>
+                            <?php endforeach ?>
+                        </div>
+                    </div>
+                <?php endif ?>
+                <div class="card family-books-chapter-list" id="family-books-chapters">
+                    <div class="card-header"><strong>Chapters</strong></div>
+                    <div class="list-group list-group-flush">
+                        <?php foreach ($selected_book_chapters as $index => $chapter) : ?>
+                            <div class="list-group-item">
+                                <div class="chapter-title">
+                                    <strong><?= htmlspecialchars((string) ($chapter['title'] ?? $chapter['slug'] ?? 'Untitled chapter'), ENT_QUOTES, 'UTF-8') ?></strong>
+                                    <div class="small text-muted">
+                                        <?= htmlspecialchars((string) ($index + 1), ENT_QUOTES, 'UTF-8') ?>.
+                                        <?= htmlspecialchars((string) ($chapter['slug'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                        <?php if (!empty($chapter['file_path'])) : ?>
+                                            &middot; <?= htmlspecialchars((string) $chapter['file_path'], ENT_QUOTES, 'UTF-8') ?>
+                                        <?php endif ?>
+                                    </div>
+                                    <?php if (!empty($chapter['research_status_label'])) : ?>
+                                        <div>
+                                            <span class="family-books-status-badge <?= htmlspecialchars($status_class((string) ($chapter['research_status'] ?? '')), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) $chapter['research_status_label'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        </div>
+                                    <?php endif ?>
+                                    <?php if (!empty($chapter['research_note_excerpt'])) : ?>
+                                        <div class="family-books-research-note-excerpt"><?= htmlspecialchars((string) $chapter['research_note_excerpt'], ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php endif ?>
+                                </div>
+                                <div class="text-nowrap d-flex gap-1 align-items-center">
+                                    <?php if (!empty($chapter['url'])) : ?>
+                                        <a class="btn btn-sm btn-outline-secondary" href="<?= htmlspecialchars((string) $chapter['url'], ENT_QUOTES, 'UTF-8') ?>">View</a>
+                                    <?php endif ?>
+                                    <a class="btn btn-sm btn-primary" href="<?= htmlspecialchars((string) ($chapter['edit_url'] ?? '#'), ENT_QUOTES, 'UTF-8') ?>">Edit</a>
+                                    <form method="post" action="<?= htmlspecialchars($selected_book_manage_url, ENT_QUOTES, 'UTF-8') ?>" class="d-inline m-0">
+                                        <?php if (function_exists('csrf_field')) : ?>
+                                            <?= csrf_field() ?>
+                                        <?php endif ?>
+                                        <input type="hidden" name="action" value="delete-chapter">
+                                        <input type="hidden" name="book_slug" value="<?= htmlspecialchars($selected_book_slug, ENT_QUOTES, 'UTF-8') ?>">
+                                        <input type="hidden" name="chapter_slug" value="<?= htmlspecialchars((string) ($chapter['slug'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                                        <button class="btn btn-sm btn-outline-danger" type="submit" <?= count($selected_book_chapters) <= 1 ? 'disabled title="A book must contain at least one chapter."' : '' ?> onclick="return confirm('Delete this chapter from the book? Its HTML will be preserved in the deleted-chapter archive, but the chapter will disappear from the book immediately.');">Delete</button>
+                                    </form>
+                                </div>
+                            </div>
+                        <?php endforeach ?>
+                    </div>
+                    <div class="card-footer small text-muted">
+                        Deleted chapters are removed from the book but their HTML is preserved under <code>resources/books/_deleted-chapters/</code>. Book images are never deleted automatically because other chapters may use them.
+                    </div>
+                </div>
+                <?php endif ?>
+
+                <?php if ($edit_chapter !== null) : ?>
+                    <form method="post" action="<?= htmlspecialchars((string) ($edit_book['edit_url'] ?? $manage_url), ENT_QUOTES, 'UTF-8') ?>" class="card family-books-chapter-editor">
+                        <div class="card-header"><strong>Edit chapter</strong></div>
+                        <div class="card-body">
+                            <?php if (function_exists('csrf_field')) : ?>
+                                <?= csrf_field() ?>
+                            <?php endif ?>
+                            <input type="hidden" name="action" value="update-chapter">
+                            <input type="hidden" name="book_slug" value="<?= htmlspecialchars($selected_book_slug, ENT_QUOTES, 'UTF-8') ?>">
+                            <input type="hidden" name="chapter_slug" value="<?= htmlspecialchars((string) ($edit_chapter['slug'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            <input type="hidden" name="restore_backup_id" value="">
+
+                            <?php if (!$edit_chapter_writable) : ?>
+                                <div class="alert alert-warning">This chapter file may not be writable by the web server. Saving may fail until file permissions are adjusted.</div>
+                            <?php endif ?>
+
+                            <div class="mb-3">
+                                <label class="form-label">Chapter title</label>
+                                <input class="form-control" name="chapter_title" value="<?= htmlspecialchars((string) ($edit_chapter['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+
+                            <div class="card family-books-research-card mb-3">
+                                <div class="card-header"><strong>Research status and private notes</strong></div>
+                                <div class="card-body">
+                                    <div class="row g-3">
+                                        <div class="col-md-4">
+                                            <label class="form-label" for="family-books-chapter-status">Chapter status</label>
+                                            <select class="form-select" id="family-books-chapter-status" name="chapter_status">
+                                                <?php foreach ($chapter_status_options as $value => $label) : ?>
+                                                    <option value="<?= htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8') ?>" <?= (string) ($edit_chapter_note['status'] ?? '') === (string) $value ? 'selected' : '' ?>><?= htmlspecialchars((string) $label, ENT_QUOTES, 'UTF-8') ?></option>
+                                                <?php endforeach ?>
+                                            </select>
+                                            <?php if (!empty($edit_chapter_note['updated'])) : ?>
+                                                <div class="form-text">Last updated: <?= htmlspecialchars((string) $edit_chapter_note['updated'], ENT_QUOTES, 'UTF-8') ?></div>
+                                            <?php endif ?>
+                                        </div>
+                                        <div class="col-md-8">
+                                            <label class="form-label" for="family-books-chapter-private-note">Private admin note</label>
+                                            <textarea class="form-control" id="family-books-chapter-private-note" name="chapter_private_note" rows="4" placeholder="Example: Check source for marriage date, replace low-res image, confirm spelling."><?= htmlspecialchars((string) ($edit_chapter_note['note'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
+                                            <div class="form-text">These notes are only shown in the manager/editor screen. They are not displayed in the public book, print/export view or person page tab.</div>
+                                        </div>
+                                    </div>
+                                    <button class="btn btn-outline-primary btn-sm mt-3" type="submit" name="action" value="update-chapter-note">Save status and note only</button>
+                                    <?php if ($chapter_notes_file !== '') : ?>
+                                        <div class="form-text mt-2">Notes file: <?= htmlspecialchars($chapter_notes_file, ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php endif ?>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">Chapter content</label>
+
+                                <div class="family-books-editor-panel">
+                                    <h4>Genealogy insert tools</h4>
+                                    <div class="family-books-editor-tools" role="toolbar" aria-label="Genealogy insert tools">
+                                        <button class="btn btn-sm btn-outline-secondary family-books-insert-person" type="button" data-prefix="I">Insert person link</button>
+                                        <button class="btn btn-sm btn-outline-secondary family-books-insert-person-photo" type="button">Insert person photo</button>
+                                        <button class="btn btn-sm btn-outline-secondary family-books-insert-person" type="button" data-prefix="F">Insert family link</button>
+                                        <button class="btn btn-sm btn-outline-secondary family-books-insert-source" type="button">Insert source link</button>
+                                        <button class="btn btn-sm btn-outline-secondary family-books-insert-quote" type="button">Insert quote box</button>
+                                    </div>
+
+                                    <div id="family-books-person-picker" class="family-books-person-picker d-none" aria-live="polite">
+                                        <label class="form-label" for="family-books-person-search">Find an individual</label>
+                                        <input class="form-control form-control-sm" id="family-books-person-search" type="search" placeholder="Start typing a name, surname or ID..." autocomplete="off">
+                                        <div id="family-books-person-results" class="family-books-person-results"></div>
+                                        <div class="form-text">Choose a person and the editor will insert a link such as <code>[[I1|Example person]]</code>. If you selected words in the chapter first, those words will be used as the link text.</div>
+                                    </div>
+
+                                    <div id="family-books-family-picker" class="family-books-person-picker d-none" aria-live="polite">
+                                        <label class="form-label" for="family-books-family-search">Find a family</label>
+                                        <input class="form-control form-control-sm" id="family-books-family-search" type="search" placeholder="Start typing husband, wife, child name or family ID..." autocomplete="off">
+                                        <div id="family-books-family-results" class="family-books-person-results"></div>
+                                        <div class="form-text">Choose a family and the editor will insert a link such as <code>[[F1|Example family]]</code>. If you selected words in the chapter first, those words will be used as the link text.</div>
+                                    </div>
+
+                                    <div id="family-books-source-picker" class="family-books-person-picker d-none" aria-live="polite">
+                                        <label class="form-label" for="family-books-source-search">Find a source</label>
+                                        <input class="form-control form-control-sm" id="family-books-source-search" type="search" placeholder="Start typing a source title, author, publication or source ID..." autocomplete="off">
+                                        <div id="family-books-source-results" class="family-books-person-results"></div>
+                                        <div class="form-text">Choose a source and the editor will insert a link such as <code>[[S123|Birth certificate]]</code>. If you selected words in the chapter first, those words will be used as the link text.</div>
+                                    </div>
+
+                                    <div id="family-books-person-photo-picker" class="family-books-person-picker d-none" aria-live="polite">
+                                        <label class="form-label" for="family-books-person-photo-search">Find a person with media</label>
+                                        <input class="form-control form-control-sm" id="family-books-person-photo-search" type="search" placeholder="Start typing a name, surname or ID..." autocomplete="off">
+                                        <div id="family-books-person-photo-results" class="family-books-person-results"></div>
+                                        <div class="form-text">Choose an existing webtrees media image attached to a person. This inserts the media image without making a second copy in the book folder.</div>
+                                    </div>
+
+                                    <div class="family-books-editor-insert-row">
+                                        <?php if ($selected_book_images !== []) : ?>
+                                            <select class="form-select form-select-sm" id="family-books-image-select">
+                                                <option value="">Choose an image to insert...</option>
+                                                <?php foreach ($selected_book_images as $image) : ?>
+                                                    <option value="<?= htmlspecialchars((string) ($image['chapter_src'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                                                        <?= htmlspecialchars((string) ($image['label'] ?? $image['relative'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                                    </option>
+                                                <?php endforeach ?>
+                                            </select>
+                                        <?php else : ?>
+                                            <span class="small text-muted">No uploaded images are available for this book yet.</span>
+                                        <?php endif ?>
+                                        <select class="form-select form-select-sm" id="family-books-image-layout">
+                                            <?php foreach (['thumb-right' => 'Thumbnail right', 'thumb-left' => 'Thumbnail left', 'thumb' => 'Thumbnail centred', 'medium' => 'Medium centred', 'full' => 'Full width'] as $value => $label) : ?>
+                                                <option value="<?= htmlspecialchars($value, ENT_QUOTES, 'UTF-8') ?>" <?= $default_image_layout === $value ? 'selected' : '' ?>><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></option>
+                                            <?php endforeach ?>
+                                        </select>
+                                        <button class="btn btn-sm btn-outline-primary" id="family-books-insert-selected-image" type="button">Insert image</button>
+                                        <button class="btn btn-sm btn-outline-secondary" id="family-books-insert-webtrees-media" type="button">Insert webtrees media</button>
+                                    </div>
+
+                                    <div class="form-text mt-2">
+                                        This editor uses the same CKEditor 4 rich editor used by webtrees HTML blocks when it can be loaded. The buttons above add genealogy-aware links and media. Person, family and source links are shown as small chips in the editor, images are shown as real figures, and everything is converted back to clean shortcodes when saved.
+                                    </div>
+                                    <div id="family-books-editor-status" class="small text-muted mt-2">Preparing editor...</div>
+                                </div>
+
+                                <textarea class="html-edit form-control family-books-source-editor" id="family-books-chapter-content" name="chapter_content" spellcheck="true" rows="28"><?= htmlspecialchars($edit_chapter_content, ENT_QUOTES, 'UTF-8') ?></textarea>
+
+                            </div>
+
+                            <p class="small text-muted"><strong>Chapter file:</strong><br><?= htmlspecialchars($edit_chapter_file, ENT_QUOTES, 'UTF-8') ?></p>
+
+                            <button class="btn btn-primary family-books-save-chapter" type="submit">Save chapter</button>
+                            <?php if (!empty($edit_chapter['url'])) : ?>
+                                <a class="btn btn-outline-secondary" href="<?= htmlspecialchars((string) $edit_chapter['url'], ENT_QUOTES, 'UTF-8') ?>">View chapter</a>
+                            <?php endif ?>
+
+                            <div class="card mt-3">
+                                <div class="card-header"><strong>Chapter edit history</strong></div>
+                                <div class="card-body">
+                                    <p class="small text-muted mb-3">A timestamped backup is created before each chapter save or restore. Use this if CKEditor changes something unexpectedly or a section is accidentally deleted.</p>
+
+                                    <?php if ($edit_chapter_backups === []) : ?>
+                                        <p class="text-muted mb-0">No timestamped backups have been created for this chapter yet. The first one will be created the next time you save or restore this chapter.</p>
+                                    <?php else : ?>
+                                        <div class="table-responsive">
+                                            <table class="table table-sm align-middle">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Saved version</th>
+                                                        <th>Size</th>
+                                                        <th>File</th>
+                                                        <th class="text-end">Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <?php foreach (array_slice($edit_chapter_backups, 0, 20) as $backup) : ?>
+                                                        <?php $backup_id = (string) ($backup['id'] ?? ''); ?>
+                                                        <tr>
+                                                            <td><?= htmlspecialchars((string) ($backup['date'] ?? $backup_id), ENT_QUOTES, 'UTF-8') ?></td>
+                                                            <td><?= htmlspecialchars(number_format(((int) ($backup['size'] ?? 0)) / 1024, 1), ENT_QUOTES, 'UTF-8') ?> KB</td>
+                                                            <td><code><?= htmlspecialchars($backup_id, ENT_QUOTES, 'UTF-8') ?></code></td>
+                                                            <td class="text-end">
+                                                                <a class="btn btn-sm btn-outline-secondary" href="<?= htmlspecialchars($backup_preview_url($backup_id), ENT_QUOTES, 'UTF-8') ?>">Preview</a>
+                                                                <button class="btn btn-sm btn-outline-danger" type="submit" name="action" value="restore-chapter" data-backup-id="<?= htmlspecialchars($backup_id, ENT_QUOTES, 'UTF-8') ?>" onclick="this.form.elements['restore_backup_id'].value = this.getAttribute('data-backup-id'); return confirm('Restore this backup over the current chapter? A backup of the current version will be created first.');">Restore</button>
+                                                            </td>
+                                                        </tr>
+                                                    <?php endforeach ?>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <?php if (count($edit_chapter_backups) > 20) : ?>
+                                            <p class="small text-muted mb-0">Showing the 20 most recent backups.</p>
+                                        <?php endif ?>
+                                    <?php endif ?>
+
+                                    <?php if ($selected_backup !== null) : ?>
+                                        <hr>
+                                        <h5>Preview backup: <code><?= htmlspecialchars((string) ($selected_backup['id'] ?? ''), ENT_QUOTES, 'UTF-8') ?></code></h5>
+                                        <p class="small text-muted">This preview is read-only. Use Restore above if you want to replace the current chapter with this version.</p>
+                                        <textarea class="form-control" rows="12" readonly><?= htmlspecialchars((string) ($selected_backup['content'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
+                                    <?php endif ?>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+
+                    <form method="post" action="<?= htmlspecialchars($selected_book_manage_url, ENT_QUOTES, 'UTF-8') ?>" class="card border-danger mt-3">
+                        <div class="card-header text-danger"><strong>Delete chapter</strong></div>
+                        <div class="card-body">
+                            <?php if (function_exists('csrf_field')) : ?>
+                                <?= csrf_field() ?>
+                            <?php endif ?>
+                            <input type="hidden" name="action" value="delete-chapter">
+                            <input type="hidden" name="book_slug" value="<?= htmlspecialchars($selected_book_slug, ENT_QUOTES, 'UTF-8') ?>">
+                            <input type="hidden" name="chapter_slug" value="<?= htmlspecialchars((string) ($edit_chapter['slug'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            <p class="mb-2">This removes the chapter from the book and archives its HTML and research details under <code>resources/books/_deleted-chapters/</code>.</p>
+                            <p class="small text-muted">Images are not deleted because they may also be used elsewhere. Existing timestamped chapter backups remain available on the server.</p>
+                            <button class="btn btn-danger" type="submit" <?= count($selected_book_chapters) <= 1 ? 'disabled' : '' ?> onclick="return confirm('Delete this chapter from the book? The content will be archived, but the chapter will disappear from the book immediately.');">Delete this chapter</button>
+                            <?php if (count($selected_book_chapters) <= 1) : ?>
+                                <div class="form-text text-danger">This is the only chapter in the book. Add another chapter before deleting it.</div>
+                            <?php endif ?>
+                        </div>
+                    </form>
+                <?php endif ?>
+
+                <?php if (!$is_chapter_editing) : ?>
+                <form method="post" class="card">
+                    <div class="card-header"><strong>Add new chapter</strong></div>
+                    <div class="card-body">
+                        <?php if (function_exists('csrf_field')) : ?>
+                            <?= csrf_field() ?>
+                        <?php endif ?>
+                        <input type="hidden" name="action" value="create-chapter">
+                        <input type="hidden" name="book_slug" value="<?= htmlspecialchars($selected_book_slug, ENT_QUOTES, 'UTF-8') ?>">
+
+                        <div class="mb-3">
+                            <label class="form-label">Chapter title</label>
+                            <input class="form-control" name="new_chapter_title" placeholder="Example: Early years">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Chapter slug</label>
+                            <input class="form-control" name="new_chapter_slug" placeholder="Example: early-years">
+                            <div class="form-text">Lowercase letters, numbers and hyphens. Leave blank to create from the title.</div>
+                        </div>
+                        <button class="btn btn-primary" type="submit">Add chapter</button>
+                    </div>
+                </form>
+                <?php endif ?>
+            <?php endif ?>
+        </section>
+
+        <?php if (!$is_chapter_editing) : ?>
+        <aside class="family-books-side-column">
+            <form method="post" class="card family-books-create-card" id="family-books-create-book">
+                <div class="card-header family-books-card-header-split"><strong>Create new book</strong><span class="small text-muted">Start with the basics. More options appear after the book is created.</span></div>
+                <div class="card-body">
+                    <?php if (function_exists('csrf_field')) : ?>
+                        <?= csrf_field() ?>
+                    <?php endif ?>
+                    <input type="hidden" name="action" value="create-book">
+
+                    <div class="form-grid family-books-create-grid">
+                    <div class="mb-3">
+                        <label class="form-label">Title</label>
+                        <input class="form-control" name="new_title" placeholder="Example: The Brown Family Story">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Slug</label>
+                        <input class="form-control" name="new_slug" placeholder="Example: brown-family-story">
+                        <div class="form-text">Lowercase letters, numbers and hyphens. Leave blank to create from the title.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Subtitle</label>
+                        <input class="form-control" name="new_subtitle">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Author / compiler</label>
+                        <input class="form-control" name="new_author">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Digital editor</label>
+                        <input class="form-control" name="new_editor" value="">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Year</label>
+                        <input class="form-control" name="new_year">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Short description</label>
+                        <textarea class="form-control" name="new_description"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Tags, comma separated</label>
+                        <input class="form-control" name="new_tags" placeholder="Surname, place, topic">
+                    </div>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="new_published" name="new_published" value="1" <?= $new_book_published_checked ?>>
+                        <label class="form-check-label" for="new_published">Publish immediately</label>
+                    </div>
+                    <button class="btn btn-primary" type="submit">Create book</button>
+                </div>
+            </form>
+
+            <div class="card family-books-photo-help-card">
+                <div class="card-header"><strong>Photo workflow</strong></div>
+                <div class="card-body">
+                    <p class="mb-2">Photos are uploaded after a book is selected. This keeps each book's images together and avoids saving pasted images inside chapter HTML.</p>
+                    <p class="small text-muted mb-0">Expected folder: <code>resources/books/[book-slug]/images/</code></p>
+                </div>
+            </div>
+
+            <div class="card family-books-editing-notes">
+                <div class="card-header"><strong>Editing notes</strong></div>
+                <div class="card-body">
+                    <p class="mb-2">Book details control the library page and each book cover page.</p>
+                    <p class="mb-2">Chapter editing now saves directly to the HTML files. A backup copy with <code>.bak</code> is created before a chapter or <code>books.json</code> is overwritten.</p>
+                    <p class="mb-2">Use the chapter editor for careful text changes. The quick insert buttons add the same clean HTML/shortcode format used by the book pages.</p>
+                    <p class="small text-muted mb-1"><strong>Books file:</strong><br><?= htmlspecialchars($books_file, ENT_QUOTES, 'UTF-8') ?></p>
+                    <p class="small text-muted mb-0"><strong>Books folder:</strong><br><?= htmlspecialchars($books_root, ENT_QUOTES, 'UTF-8') ?></p>
+                </div>
+            </div>
+        </aside>
+        <?php endif ?>
+    </div>
+
+</div>
+
+<?php if ($is_chapter_editing) : ?>
+<script type="application/json" id="family-books-person-index"><?= json_encode($person_index, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+<script type="application/json" id="family-books-family-index"><?= json_encode($family_index, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+<script type="application/json" id="family-books-source-index"><?= json_encode($source_index, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+<script type="application/json" id="family-books-person-media-index"><?= json_encode($person_media_index, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+<script type="application/json" id="family-books-media-fact-index"><?= json_encode($media_fact_index, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+<script type="application/json" id="family-books-book-image-index"><?= json_encode($selected_book_images, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+<?php endif ?>
+
+<script>
+(function () {
+    var sourceMode = true;
+    var richEditorKind = '';
+    var ck4Instance = null;
+    var ck5Instance = null;
+    var ckEditorLoadAttempted = false;
+    var savedRange = null;
+    var savedSourceSelection = null;
+    var savedSelectedText = '';
+    var peopleIndex = [];
+    var familyIndex = [];
+    var sourceIndex = [];
+    var personMediaIndex = [];
+    var mediaFactIndex = {};
+    var bookImageList = [];
+    var bookImageIndex = {};
+    var previewTimer = null;
+    var mediaDownloadUrlTemplate = <?= json_encode($media_download_url_template, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+
+    var peopleIndexScript = document.getElementById('family-books-person-index');
+    if (peopleIndexScript) {
+        try {
+            peopleIndex = JSON.parse(peopleIndexScript.textContent || '[]');
+        } catch (error) {
+            peopleIndex = [];
+        }
+    }
+
+    var familyIndexScript = document.getElementById('family-books-family-index');
+    if (familyIndexScript) {
+        try {
+            familyIndex = JSON.parse(familyIndexScript.textContent || '[]');
+        } catch (error) {
+            familyIndex = [];
+        }
+    }
+
+    var sourceIndexScript = document.getElementById('family-books-source-index');
+    if (sourceIndexScript) {
+        try {
+            sourceIndex = JSON.parse(sourceIndexScript.textContent || '[]');
+        } catch (error) {
+            sourceIndex = [];
+        }
+    }
+
+
+    var personMediaIndexScript = document.getElementById('family-books-person-media-index');
+    if (personMediaIndexScript) {
+        try {
+            personMediaIndex = JSON.parse(personMediaIndexScript.textContent || '[]');
+        } catch (error) {
+            personMediaIndex = [];
+        }
+    }
+
+    var mediaFactIndexScript = document.getElementById('family-books-media-fact-index');
+    if (mediaFactIndexScript) {
+        try {
+            mediaFactIndex = JSON.parse(mediaFactIndexScript.textContent || '{}') || {};
+        } catch (error) {
+            mediaFactIndex = {};
+        }
+    }
+
+    var bookImageIndexScript = document.getElementById('family-books-book-image-index');
+    if (bookImageIndexScript) {
+        try {
+            bookImageList = JSON.parse(bookImageIndexScript.textContent || '[]') || [];
+        } catch (error) {
+            bookImageList = [];
+        }
+    }
+
+    function normaliseImageKey(path) {
+        path = String(path || '').replace(/\\/g, '/').trim();
+        try { path = decodeURIComponent(path); } catch (error) {}
+        path = path.replace(/^\/+/, '');
+        return path;
+    }
+
+    bookImageList.forEach(function (image) {
+        var url = image.url || '';
+        if (!url) {
+            return;
+        }
+        [image.chapter_src, image.book_path, image.relative, image.filename].forEach(function (key) {
+            key = normaliseImageKey(key || '');
+            if (!key) {
+                return;
+            }
+            bookImageIndex[key] = url;
+            if (key.indexOf('images/') !== 0) {
+                bookImageIndex['images/' + key] = url;
+            }
+        });
+    });
+
+    function sourceEditor() {
+        return document.getElementById('family-books-chapter-content');
+    }
+
+    function visualEditor() {
+        return null;
+    }
+
+    function editorStatus(message, cssClass) {
+        var status = document.getElementById('family-books-editor-status');
+        if (!status) {
+            return;
+        }
+        status.className = 'small mt-2 ' + (cssClass || 'text-muted');
+        status.textContent = message;
+    }
+
+    function richEditorActive() {
+        return !!(ck4Instance || ck5Instance);
+    }
+
+    function richEditorData() {
+        if (ck4Instance && typeof ck4Instance.getData === 'function') {
+            return ck4Instance.getData();
+        }
+        if (ck5Instance && typeof ck5Instance.getData === 'function') {
+            return ck5Instance.getData();
+        }
+        var source = sourceEditor();
+        return source ? source.value : '';
+    }
+
+    function syncRichEditorToSource() {
+        var source = sourceEditor();
+        if (!source) {
+            return;
+        }
+        if (ck4Instance && typeof ck4Instance.updateElement === 'function') {
+            ck4Instance.updateElement();
+            return;
+        }
+        if (ck5Instance && typeof ck5Instance.getData === 'function') {
+            source.value = ck5Instance.getData();
+        }
+    }
+
+    function insertIntoRichEditor(html) {
+        if (ck4Instance && typeof ck4Instance.insertHtml === 'function') {
+            ck4Instance.focus();
+            ck4Instance.insertHtml(html);
+            scheduleLivePreview();
+            return true;
+        }
+
+        if (ck5Instance && ck5Instance.model && ck5Instance.data && ck5Instance.data.processor) {
+            ck5Instance.model.change(function () {
+                var viewFragment = ck5Instance.data.processor.toView(html);
+                var modelFragment = ck5Instance.data.toModel(viewFragment);
+                ck5Instance.model.insertContent(modelFragment);
+            });
+            ck5Instance.editing.view.focus();
+            scheduleLivePreview();
+            return true;
+        }
+
+        return false;
+    }
+
+    function loadScript(url, success, failure) {
+        var script = document.createElement('script');
+        script.src = url;
+        script.async = true;
+        script.onload = success;
+        script.onerror = failure;
+        document.head.appendChild(script);
+    }
+
+    function attachCK4Events(instance) {
+        ck4Instance = instance;
+        richEditorKind = 'CKEditor 4';
+        sourceMode = false;
+        if (typeof instance.on === 'function') {
+            instance.on('instanceReady', function () {
+                editorStatus('Using webtrees CKEditor 4. Images are shown directly in the editor. Use the CKEditor toolbar for formatting and the genealogy buttons for people, families, sources and media.', 'text-success');
+                scheduleLivePreview();
+            });
+            instance.on('change', scheduleLivePreview);
+            instance.on('afterCommandExec', scheduleLivePreview);
+        }
+        editorStatus('Using webtrees CKEditor 4. Images are shown directly in the editor. Use the CKEditor toolbar for formatting and the genealogy buttons for people, families, sources and media.', 'text-success');
+        scheduleLivePreview();
+    }
+
+    function tryInitialiseKnownEditor() {
+        var source = sourceEditor();
+        if (!source || source.getAttribute('data-family-books-editor-ready') === '1') {
+            return;
+        }
+
+        // Match the webtrees HTML block editor trigger.  Some webtrees pages
+        // initialise textareas with this class automatically; if that happens,
+        // we attach to the existing instance rather than creating a second one.
+        if (source.classList && !source.classList.contains('html-edit')) {
+            source.classList.add('html-edit');
+        }
+
+        if (window.CKEDITOR && typeof window.CKEDITOR.replace === 'function') {
+            source.setAttribute('data-family-books-editor-ready', '1');
+
+            if (window.CKEDITOR.instances && window.CKEDITOR.instances[source.id]) {
+                attachCK4Events(window.CKEDITOR.instances[source.id]);
+                return;
+            }
+
+            attachCK4Events(window.CKEDITOR.replace(source.id, {
+                allowedContent: true,
+                height: 620,
+                entities: false,
+                extraAllowedContent: 'figure(*)[data-family-books-image-kind,data-family-books-image-target,data-family-books-image-layout,style];figcaption[style];img[!src,alt,width,height,class,style];span(*)[data-*,contenteditable,title,style];p h1 h2 h3 h4 blockquote ul ol li strong em b i a[!href,target,rel,class];div(*)[data-*];table tbody thead tr td th'
+            }));
+            return;
+        }
+
+        if (window.ClassicEditor && typeof window.ClassicEditor.create === 'function') {
+            source.setAttribute('data-family-books-editor-ready', '1');
+            window.ClassicEditor.create(source, {
+                htmlSupport: {
+                    allow: [{ name: /.*/, attributes: true, classes: true, styles: true }]
+                }
+            }).then(function (editor) {
+                ck5Instance = editor;
+                richEditorKind = 'CKEditor 5';
+                sourceMode = false;
+                editor.model.document.on('change:data', scheduleLivePreview);
+                editorStatus('Using webtrees CKEditor. Images are shown directly in the editor. Use the CKEditor toolbar for formatting and the genealogy buttons for people, families, sources and media.', 'text-success');
+                scheduleLivePreview();
+            }).catch(function () {
+                editorStatus('The rich editor was found, but it could not start on this page. The plain HTML editor is still available.', 'text-warning');
+            });
+            return;
+        }
+
+        editorStatus('The webtrees rich editor has not loaded yet. The plain HTML editor remains available while the module tries to load CKEditor.', 'text-muted');
+    }
+
+    function initialiseWebtreesRichEditor() {
+        var source = sourceEditor();
+        if (!source) {
+            return;
+        }
+
+        if (source.classList && !source.classList.contains('html-edit')) {
+            source.classList.add('html-edit');
+        }
+
+        tryInitialiseKnownEditor();
+
+        if (!richEditorActive() && !ckEditorLoadAttempted && !window.CKEDITOR && !window.ClassicEditor) {
+            ckEditorLoadAttempted = true;
+            editorStatus('Loading the webtrees CKEditor 4 editor...', 'text-muted');
+            window.CKEDITOR_BASEPATH = window.CKEDITOR_BASEPATH || '/public/ckeditor-4.15.1-custom/';
+            loadScript('/public/ckeditor-4.15.1-custom/ckeditor.js', function () {
+                tryInitialiseKnownEditor();
+            }, function () {
+                editorStatus('Could not load /public/ckeditor-4.15.1-custom/ckeditor.js. Using the plain HTML editor fallback.', 'text-warning');
+            });
+        }
+
+        // Some webtrees/theme pages load CKEditor after the page scripts. Try again shortly.
+        window.setTimeout(tryInitialiseKnownEditor, 500);
+        window.setTimeout(tryInitialiseKnownEditor, 1500);
+        window.setTimeout(tryInitialiseKnownEditor, 3000);
+    }
+
+    function normaliseSearch(text) {
+        return String(text || '').toLowerCase().normalize ? String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') : String(text || '').toLowerCase();
+    }
+
+    function selectionInsideVisual() {
+        var visual = visualEditor();
+        var selection = window.getSelection ? window.getSelection() : null;
+        if (!visual || !selection || selection.rangeCount === 0) {
+            return false;
+        }
+        var range = selection.getRangeAt(0);
+        return visual.contains(range.commonAncestorContainer) || visual === range.commonAncestorContainer;
+    }
+
+    function getEditorSelectedText() {
+        if (ck4Instance && typeof ck4Instance.getSelection === 'function') {
+            var ckSelection = ck4Instance.getSelection();
+            if (ckSelection && typeof ckSelection.getSelectedText === 'function') {
+                var ckText = String(ckSelection.getSelectedText() || '').trim();
+                if (ckText) {
+                    return ckText;
+                }
+            }
+        }
+        if (sourceMode || !richEditorActive()) {
+            var source = sourceEditor();
+            if (source) {
+                return source.value.substring(source.selectionStart || 0, source.selectionEnd || 0).trim();
+            }
+            return '';
+        }
+        if (selectionInsideVisual() && window.getSelection) {
+            return String(window.getSelection().toString() || '').trim();
+        }
+        return '';
+    }
+
+    function saveEditorSelection() {
+        savedSelectedText = getEditorSelectedText();
+        if (sourceMode) {
+            var source = sourceEditor();
+            savedSourceSelection = source ? { start: source.selectionStart || 0, end: source.selectionEnd || 0 } : null;
+            savedRange = null;
+            return;
+        }
+
+        savedSourceSelection = null;
+        savedRange = null;
+        if (selectionInsideVisual() && window.getSelection) {
+            var selection = window.getSelection();
+            if (selection && selection.rangeCount > 0) {
+                savedRange = selection.getRangeAt(0).cloneRange();
+            }
+        }
+    }
+
+    function restoreEditorSelection() {
+        if (sourceMode) {
+            var source = sourceEditor();
+            if (source && savedSourceSelection) {
+                source.focus();
+                source.selectionStart = savedSourceSelection.start;
+                source.selectionEnd = savedSourceSelection.end;
+            }
+            return;
+        }
+
+        var visual = visualEditor();
+        if (visual && savedRange && window.getSelection) {
+            visual.focus();
+            var selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(savedRange);
+        }
+    }
+
+    function escapeAttribute(text) {
+        return String(text || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function escapeHtml(text) {
+        return String(text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+
+    function livePreview() {
+        return document.getElementById('family-books-live-preview');
+    }
+
+    function removeDangerousPreviewMarkup(html) {
+        return String(html || '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<iframe[\s\S]*?<\/iframe>/gi, '').replace(/<object[\s\S]*?<\/object>/gi, '').replace(/<embed[\s\S]*?>/gi, '');
+    }
+
+    function shortcodeParts(text) {
+        return String(text || '').split('|').map(function (part) {
+            var temp = document.createElement('textarea');
+            temp.innerHTML = part;
+            return temp.value.trim();
+        });
+    }
+
+    function bookImageUrl(target) {
+        var key = normaliseImageKey(target);
+        if (bookImageIndex[key]) {
+            return bookImageIndex[key];
+        }
+        if (key.indexOf('images/') !== 0 && bookImageIndex['images/' + key]) {
+            return bookImageIndex['images/' + key];
+        }
+        return '';
+    }
+
+    function figureHtml(src, caption, layout) {
+        if (!src) {
+            return '<span class="text-muted">[Image not available: ' + escapeHtml(caption || '') + ']</span>';
+        }
+        var cssClass = imageClassForLayout(layout || 'thumb-right');
+        return '<figure class="' + escapeAttribute(cssClass) + '"><img src="' + escapeAttribute(src) + '" alt="' + escapeAttribute(caption || '') + '">' + (caption ? '<figcaption>' + escapeHtml(caption) + '</figcaption>' : '') + '</figure>';
+    }
+
+    function renderImageShortcodesForPreview(html) {
+        html = removeDangerousPreviewMarkup(html);
+        return html.replace(/(?:<p>\s*)?\[\[(book-image|media|media-url)\|([^\]]+)\]\](?:\s*<\/p>)?/gi, function (full, kind, body) {
+            var parts = shortcodeParts(body);
+            var target = parts[0] || '';
+            var caption = parts[1] || '';
+            var layout = parts[2] || 'thumb-right';
+            var src = '';
+            kind = String(kind || '').toLowerCase();
+            if (kind === 'book-image') {
+                src = bookImageUrl(target);
+            } else if (kind === 'media') {
+                src = mediaDownloadUrl(target);
+            } else if (kind === 'media-url') {
+                src = target;
+            }
+            return figureHtml(src, caption, layout);
+        });
+    }
+
+    function updateLivePreview() {
+        var preview = livePreview();
+        if (!preview) {
+            return;
+        }
+        var html = richEditorData();
+        preview.innerHTML = renderImageShortcodesForPreview(html);
+    }
+
+    function scheduleLivePreview() {
+        window.clearTimeout(previewTimer);
+        previewTimer = window.setTimeout(function () {
+            syncRichEditorToSource();
+            updateLivePreview();
+        }, 250);
+    }
+
+    function cleanChapterSourceBeforeSave() {
+        var source = sourceEditor();
+        if (!source) {
+            return;
+        }
+        source.value = String(source.value || '')
+            .replace(/<script[\s\S]*?<\/script>/gi, '')
+            .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
+            .replace(/<object[\s\S]*?<\/object>/gi, '')
+            .replace(/<embed[\s\S]*?>/gi, '');
+    }
+
+    function syncToSource() {
+        syncRichEditorToSource();
+        cleanChapterSourceBeforeSave();
+        updateLivePreview();
+    }
+
+    function syncToVisual() {
+        // CKEditor owns the visual editing surface in this version.
+        updateLivePreview();
+    }
+
+    function showVisual() {
+        initialiseWebtreesRichEditor();
+    }
+
+    function showSource() {
+        syncToSource();
+        var source = sourceEditor();
+        if (source) {
+            source.focus();
+        }
+    }
+
+    function insertHtml(html) {
+        var source = sourceEditor();
+
+        if (!source) {
+            alert('Open a chapter editor first, then use this button.');
+            return;
+        }
+
+        if (richEditorActive() && insertIntoRichEditor(html)) {
+            syncRichEditorToSource();
+            scheduleLivePreview();
+            return;
+        }
+
+        var start = savedSourceSelection ? savedSourceSelection.start : (source.selectionStart || 0);
+        var end = savedSourceSelection ? savedSourceSelection.end : (source.selectionEnd || 0);
+        source.value = source.value.substring(0, start) + html + source.value.substring(end);
+        source.focus();
+        source.selectionStart = source.selectionEnd = start + html.length;
+        savedSourceSelection = { start: start + html.length, end: start + html.length };
+        scheduleLivePreview();
+    }
+
+    function selectedTextOrPrompt(message, fallback) {
+        var selected = savedSelectedText || '';
+        var source = sourceEditor();
+        if (!selected && source && !richEditorActive()) {
+            selected = source.value.substring(source.selectionStart || 0, source.selectionEnd || 0);
+        }
+        selected = String(selected || '').trim();
+        if (selected) {
+            return selected;
+        }
+        return prompt(message, fallback || '');
+    }
+
+    document.querySelectorAll('.family-books-format').forEach(function (button) {
+        button.addEventListener('click', function () {
+            showVisual();
+            var format = button.getAttribute('data-format') || 'p';
+            document.execCommand('formatBlock', false, format);
+        });
+    });
+
+    document.querySelectorAll('.family-books-command').forEach(function (button) {
+        button.addEventListener('click', function () {
+            showVisual();
+            var command = button.getAttribute('data-command') || '';
+            if (command) {
+                document.execCommand(command, false, null);
+            }
+        });
+    });
+
+    var showVisualButton = document.getElementById('family-books-show-visual');
+    if (showVisualButton) {
+        showVisualButton.addEventListener('click', showVisual);
+    }
+
+    var showSourceButton = document.getElementById('family-books-show-source');
+    if (showSourceButton) {
+        showSourceButton.addEventListener('click', showSource);
+    }
+
+    function renderPersonResults(query) {
+        var results = document.getElementById('family-books-person-results');
+        if (!results) {
+            return;
+        }
+
+        var q = normaliseSearch(query).trim();
+        results.innerHTML = '';
+
+        if (q.length < 2) {
+            results.innerHTML = '<div class="small text-muted p-2">Type at least two characters to search.</div>';
+            return;
+        }
+
+        var matches = peopleIndex.filter(function (person) {
+            var haystack = normaliseSearch((person.name || '') + ' ' + (person.xref || '') + ' ' + (person.lifespan || ''));
+            return haystack.indexOf(q) !== -1;
+        }).slice(0, 20);
+
+        if (matches.length === 0) {
+            results.innerHTML = '<div class="small text-muted p-2">No matching people found. You can still use HTML source and type the shortcode manually.</div>';
+            return;
+        }
+
+        matches.forEach(function (person) {
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'family-books-person-result';
+            button.setAttribute('data-xref', person.xref || '');
+            button.setAttribute('data-name', person.name || person.xref || '');
+            var lifespan = person.lifespan ? ' <span class="xref">' + escapeHtml(person.lifespan) + '</span>' : '';
+            button.innerHTML = '<strong>' + escapeHtml(person.name || person.xref || '') + '</strong>' + lifespan + ' <span class="xref">' + escapeHtml(person.xref || '') + '</span>';
+            results.appendChild(button);
+        });
+    }
+
+    function showPersonPicker() {
+        var picker = document.getElementById('family-books-person-picker');
+        var input = document.getElementById('family-books-person-search');
+        if (!picker || !input) {
+            var xref = prompt('Enter the webtrees individual ID, for example I1:', 'I1');
+            if (!xref) {
+                return;
+            }
+            var label = selectedTextOrPrompt('Enter the words to display for the link:', '');
+            insertRecordLink(xref.trim(), (label || xref).trim());
+            return;
+        }
+
+        if (peopleIndex.length === 0) {
+            alert('The person index could not be loaded. You can still type a shortcode manually, for example [[I1|Example person]].');
+            return;
+        }
+
+        picker.classList.remove('d-none');
+        input.value = savedSelectedText || '';
+        renderPersonResults(input.value);
+        input.focus();
+        input.select();
+    }
+
+    var personSearchInput = document.getElementById('family-books-person-search');
+    if (personSearchInput) {
+        personSearchInput.addEventListener('input', function () {
+            renderPersonResults(personSearchInput.value);
+        });
+    }
+
+    var personResults = document.getElementById('family-books-person-results');
+    if (personResults) {
+        personResults.addEventListener('click', function (event) {
+            var button = event.target.closest ? event.target.closest('.family-books-person-result') : null;
+            if (!button) {
+                return;
+            }
+            var xref = button.getAttribute('data-xref') || '';
+            var name = button.getAttribute('data-name') || xref;
+            if (!xref) {
+                return;
+            }
+            var label = savedSelectedText || name;
+            insertRecordLink(xref, label);
+            var picker = document.getElementById('family-books-person-picker');
+            if (picker) {
+                picker.classList.add('d-none');
+            }
+        });
+    }
+
+    function renderFamilyResults(query) {
+        var results = document.getElementById('family-books-family-results');
+        if (!results) {
+            return;
+        }
+
+        var q = normaliseSearch(query).trim();
+        results.innerHTML = '';
+
+        if (q.length < 2) {
+            results.innerHTML = '<div class="small text-muted p-2">Type at least two characters to search.</div>';
+            return;
+        }
+
+        var matches = familyIndex.filter(function (family) {
+            var haystack = normaliseSearch((family.label || '') + ' ' + (family.xref || '') + ' ' + (family.search || '') + ' ' + (family.husband || '') + ' ' + (family.wife || ''));
+            return haystack.indexOf(q) !== -1;
+        }).slice(0, 20);
+
+        if (matches.length === 0) {
+            results.innerHTML = '<div class="small text-muted p-2">No matching families found. You can still type the family shortcode manually.</div>';
+            return;
+        }
+
+        matches.forEach(function (family) {
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'family-books-person-result family-books-family-result';
+            button.setAttribute('data-xref', family.xref || '');
+            button.setAttribute('data-label', family.label || family.xref || '');
+            var details = [];
+            if (family.husband) { details.push(family.husband); }
+            if (family.wife) { details.push(family.wife); }
+            if (family.children_count) { details.push(family.children_count + ' children'); }
+            button.innerHTML = '<strong>' + escapeHtml(family.label || family.xref || '') + '</strong> <span class="xref">' + escapeHtml(family.xref || '') + '</span>' + (details.length ? '<br><span class="small text-muted">' + escapeHtml(details.join(' • ')) + '</span>' : '');
+            results.appendChild(button);
+        });
+    }
+
+    function showFamilyPicker() {
+        var picker = document.getElementById('family-books-family-picker');
+        var input = document.getElementById('family-books-family-search');
+        if (!picker || !input) {
+            var xref = prompt('Enter the webtrees family ID, for example F1:', 'F1');
+            if (!xref) {
+                return;
+            }
+            var label = selectedTextOrPrompt('Enter the words to display for the link:', '');
+            insertRecordLink(xref.trim(), (label || xref).trim());
+            return;
+        }
+
+        if (familyIndex.length === 0) {
+            alert('The family index could not be loaded. You can still type a shortcode manually, for example [[F1|Example family]].');
+            return;
+        }
+
+        var sourcePicker = document.getElementById('family-books-source-picker');
+        if (sourcePicker) { sourcePicker.classList.add('d-none'); }
+        var personPicker = document.getElementById('family-books-person-picker');
+        if (personPicker) {
+            personPicker.classList.add('d-none');
+        }
+        picker.classList.remove('d-none');
+        input.value = savedSelectedText || '';
+        renderFamilyResults(input.value);
+        input.focus();
+        input.select();
+    }
+
+    var familySearchInput = document.getElementById('family-books-family-search');
+    if (familySearchInput) {
+        familySearchInput.addEventListener('input', function () {
+            renderFamilyResults(familySearchInput.value);
+        });
+    }
+
+    var familyResults = document.getElementById('family-books-family-results');
+    if (familyResults) {
+        familyResults.addEventListener('click', function (event) {
+            var button = event.target.closest ? event.target.closest('.family-books-family-result') : null;
+            if (!button) {
+                return;
+            }
+            var xref = button.getAttribute('data-xref') || '';
+            var labelText = button.getAttribute('data-label') || xref;
+            if (!xref) {
+                return;
+            }
+            var label = savedSelectedText || labelText;
+            insertRecordLink(xref, label);
+            var picker = document.getElementById('family-books-family-picker');
+            if (picker) {
+                picker.classList.add('d-none');
+            }
+        });
+    }
+
+
+    function renderSourceResults(query) {
+        var results = document.getElementById('family-books-source-results');
+        if (!results) {
+            return;
+        }
+
+        var q = normaliseSearch(query).trim();
+        results.innerHTML = '';
+
+        if (q.length < 2) {
+            results.innerHTML = '<div class="small text-muted p-2">Type at least two characters to search sources.</div>';
+            return;
+        }
+
+        var matches = sourceIndex.filter(function (source) {
+            var haystack = normaliseSearch((source.title || '') + ' ' + (source.xref || '') + ' ' + (source.author || '') + ' ' + (source.abbreviation || '') + ' ' + (source.publication || '') + ' ' + (source.search || ''));
+            return haystack.indexOf(q) !== -1;
+        }).slice(0, 20);
+
+        if (matches.length === 0) {
+            results.innerHTML = '<div class="small text-muted p-2">No matching sources found. You can still type the source shortcode manually.</div>';
+            return;
+        }
+
+        matches.forEach(function (source) {
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'family-books-person-result family-books-source-result';
+            button.setAttribute('data-xref', source.xref || '');
+            button.setAttribute('data-label', source.title || source.abbreviation || source.xref || '');
+            var details = [];
+            if (source.author) { details.push(source.author); }
+            if (source.publication) { details.push(source.publication); }
+            button.innerHTML = '<strong>' + escapeHtml(source.title || source.abbreviation || source.xref || '') + '</strong> <span class="xref">' + escapeHtml(source.xref || '') + '</span>' + (details.length ? '<br><span class="small text-muted">' + escapeHtml(details.join(' • ')) + '</span>' : '');
+            results.appendChild(button);
+        });
+    }
+
+    function showSourcePicker() {
+        var picker = document.getElementById('family-books-source-picker');
+        var input = document.getElementById('family-books-source-search');
+        if (!picker || !input) {
+            var xref = prompt('Enter the webtrees source ID, for example S123:', 'S');
+            if (!xref) {
+                return;
+            }
+            var label = selectedTextOrPrompt('Enter the words to display for the source link:', '');
+            insertRecordLink(xref.trim(), (label || xref).trim());
+            return;
+        }
+
+        if (sourceIndex.length === 0) {
+            alert('The source index could not be loaded. You can still type a shortcode manually, for example [[S123|Birth certificate]].');
+            return;
+        }
+
+        ['family-books-person-picker', 'family-books-family-picker', 'family-books-person-photo-picker'].forEach(function (id) {
+            var panel = document.getElementById(id);
+            if (panel) { panel.classList.add('d-none'); }
+        });
+
+        picker.classList.remove('d-none');
+        input.value = savedSelectedText || '';
+        renderSourceResults(input.value);
+        input.focus();
+        input.select();
+    }
+
+    var sourceSearchInput = document.getElementById('family-books-source-search');
+    if (sourceSearchInput) {
+        sourceSearchInput.addEventListener('input', function () {
+            renderSourceResults(sourceSearchInput.value);
+        });
+    }
+
+    var sourceResults = document.getElementById('family-books-source-results');
+    if (sourceResults) {
+        sourceResults.addEventListener('click', function (event) {
+            var button = event.target.closest ? event.target.closest('.family-books-source-result') : null;
+            if (!button) {
+                return;
+            }
+            var xref = button.getAttribute('data-xref') || '';
+            var labelText = button.getAttribute('data-label') || xref;
+            if (!xref) {
+                return;
+            }
+            var label = savedSelectedText || labelText;
+            insertRecordLink(xref, label);
+            var picker = document.getElementById('family-books-source-picker');
+            if (picker) {
+                picker.classList.add('d-none');
+            }
+        });
+    }
+
+    document.querySelectorAll('.family-books-insert-source').forEach(function (button) {
+        button.addEventListener('click', function () {
+            saveEditorSelection();
+            showSourcePicker();
+        });
+    });
+
+    function renderPersonPhotoResults(query) {
+        var results = document.getElementById('family-books-person-photo-results');
+        if (!results) {
+            return;
+        }
+
+        var q = normaliseSearch(query).trim();
+        results.innerHTML = '';
+
+        if (q.length < 2) {
+            results.innerHTML = '<div class="small text-muted p-2">Type at least two characters to search people with media.</div>';
+            return;
+        }
+
+        var matches = personMediaIndex.filter(function (person) {
+            var mediaText = (person.media || []).map(function (media) {
+                return (media.title || '') + ' ' + (media.file || '') + ' ' + (media.xref || '');
+            }).join(' ');
+            var haystack = normaliseSearch((person.name || '') + ' ' + (person.xref || '') + ' ' + (person.lifespan || '') + ' ' + mediaText);
+            return haystack.indexOf(q) !== -1;
+        }).slice(0, 12);
+
+        if (matches.length === 0) {
+            results.innerHTML = '<div class="small text-muted p-2">No matching people with linked media were found. You can still insert by webtrees media ID.</div>';
+            return;
+        }
+
+        matches.forEach(function (person) {
+            (person.media || []).slice(0, 4).forEach(function (media) {
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'family-books-person-result family-books-person-photo-result';
+                button.setAttribute('data-media-xref', media.xref || '');
+                button.setAttribute('data-caption', media.title || person.name || media.xref || '');
+                var type = media.type ? ' • ' + media.type : '';
+                var lifespan = person.lifespan ? ' <span class="xref">' + escapeHtml(person.lifespan) + '</span>' : '';
+                button.innerHTML = '<strong>' + escapeHtml(person.name || person.xref || '') + '</strong>' + lifespan + ' <span class="xref">' + escapeHtml(person.xref || '') + '</span><br><span class="small text-muted">' + escapeHtml((media.title || media.file || media.xref || '') + ' • ' + (media.xref || '') + type) + '</span>';
+                results.appendChild(button);
+            });
+        });
+    }
+
+    function showPersonPhotoPicker() {
+        var picker = document.getElementById('family-books-person-photo-picker');
+        var input = document.getElementById('family-books-person-photo-search');
+        if (!picker || !input) {
+            alert('The person photo picker is not available on this page.');
+            return;
+        }
+
+        if (personMediaIndex.length === 0) {
+            alert('No person-media index is available. Use Insert webtrees media and enter the media ID instead.');
+            return;
+        }
+
+        var personPicker = document.getElementById('family-books-person-picker');
+        var familyPicker = document.getElementById('family-books-family-picker');
+        var sourcePicker = document.getElementById('family-books-source-picker');
+        if (personPicker) { personPicker.classList.add('d-none'); }
+        if (familyPicker) { familyPicker.classList.add('d-none'); }
+        if (sourcePicker) { sourcePicker.classList.add('d-none'); }
+
+        picker.classList.remove('d-none');
+        input.value = savedSelectedText || '';
+        renderPersonPhotoResults(input.value);
+        input.focus();
+        input.select();
+    }
+
+    var personPhotoSearchInput = document.getElementById('family-books-person-photo-search');
+    if (personPhotoSearchInput) {
+        personPhotoSearchInput.addEventListener('input', function () {
+            renderPersonPhotoResults(personPhotoSearchInput.value);
+        });
+    }
+
+    var personPhotoResults = document.getElementById('family-books-person-photo-results');
+    if (personPhotoResults) {
+        personPhotoResults.addEventListener('click', function (event) {
+            var button = event.target.closest ? event.target.closest('.family-books-person-photo-result') : null;
+            if (!button) {
+                return;
+            }
+            var mediaXref = button.getAttribute('data-media-xref') || '';
+            var caption = button.getAttribute('data-caption') || mediaXref;
+            var src = mediaDownloadUrl(mediaXref);
+            if (!src) {
+                alert('Could not build a media-download URL for this media item.');
+                return;
+            }
+            insertImageShortcode('media', mediaXref, caption, currentImageLayout());
+            var picker = document.getElementById('family-books-person-photo-picker');
+            if (picker) {
+                picker.classList.add('d-none');
+            }
+        });
+    }
+
+    document.querySelectorAll('.family-books-insert-person-photo').forEach(function (button) {
+        button.addEventListener('click', function () {
+            saveEditorSelection();
+            showPersonPhotoPicker();
+        });
+    });
+
+    document.querySelectorAll('.family-books-insert-person').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var prefix = button.getAttribute('data-prefix') || 'I';
+            saveEditorSelection();
+
+            if (prefix === 'I') {
+                var sourcePicker = document.getElementById('family-books-source-picker');
+                if (sourcePicker) { sourcePicker.classList.add('d-none'); }
+                var familyPicker = document.getElementById('family-books-family-picker');
+                if (familyPicker) {
+                    familyPicker.classList.add('d-none');
+                }
+                showPersonPicker();
+                return;
+            }
+
+            showFamilyPicker();
+        });
+    });
+
+    document.querySelectorAll('.family-books-insert-quote').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var quote = selectedTextOrPrompt('Quote text:', '');
+            if (quote) {
+                insertHtml('<blockquote class="family-books-quote">' + escapeHtml(quote.trim()) + '</blockquote>');
+            }
+        });
+    });
+
+    function currentImageLayout() {
+        var select = document.getElementById('family-books-image-layout');
+        return select ? (select.value || 'thumb-right') : 'thumb-right';
+    }
+
+    function imageClassForLayout(layout) {
+        switch (layout) {
+        case 'thumb-left':
+            return 'family-books-photo family-books-photo-thumb family-books-photo-left';
+        case 'thumb-right':
+            return 'family-books-photo family-books-photo-thumb family-books-photo-right';
+        case 'thumb':
+            return 'family-books-photo family-books-photo-thumb';
+        case 'full':
+            return 'family-books-photo family-books-photo-full';
+        case 'medium':
+        default:
+            return 'family-books-photo family-books-photo-medium';
+        }
+    }
+
+    function mediaDownloadUrl(xref) {
+        xref = String(xref || '').trim();
+        if (!xref) {
+            return '';
+        }
+        if (/^https?:\/\//i.test(xref)) {
+            return xref;
+        }
+        if (!/^M[A-Za-z0-9:_-]+$/i.test(xref)) {
+            return '';
+        }
+        var upper = xref.toUpperCase();
+        var url = String(mediaDownloadUrlTemplate || '').replace('__XREF__', encodeURIComponent(upper));
+        var factId = mediaFactIndex[upper] || mediaFactIndex[xref] || '';
+        if (factId && url.indexOf('fact_id=') === -1) {
+            if (url.indexOf('&disposition=') !== -1) {
+                url = url.replace('&disposition=', '&fact_id=' + encodeURIComponent(factId) + '&disposition=');
+            } else {
+                url += '&fact_id=' + encodeURIComponent(factId);
+            }
+        }
+        return url;
+    }
+
+    function shortcodePart(text) {
+        return String(text || '').replace(/\]/g, '').replace(/\|/g, ' - ').trim();
+    }
+
+    function recordShortcode(xref, label) {
+        xref = String(xref || '').trim().toUpperCase();
+        label = shortcodePart(label || xref);
+        return '[[' + xref + '|' + label + ']]';
+    }
+
+    function editableRecordLinkHtml(xref, label) {
+        xref = String(xref || '').trim().toUpperCase();
+        label = shortcodePart(label || xref);
+        var prefix = xref.charAt(0);
+        var kind = 'person';
+        var icon = '👤';
+        var style = 'display:inline-block;margin:0 0.15rem;padding:0.1rem 0.45rem;border-radius:999px;border:1px solid #9fb7d7;background:#eef5ff;color:#234;text-decoration:none;font-size:0.95em;white-space:nowrap;';
+        if (prefix === 'F') {
+            kind = 'family';
+            icon = '👪';
+            style = 'display:inline-block;margin:0 0.15rem;padding:0.1rem 0.45rem;border-radius:999px;border:1px solid #c6ad76;background:#fff7df;color:#3d300e;text-decoration:none;font-size:0.95em;white-space:nowrap;';
+        } else if (prefix === 'S') {
+            kind = 'source';
+            icon = '📄';
+            style = 'display:inline-block;margin:0 0.15rem;padding:0.1rem 0.45rem;border-radius:999px;border:1px solid #adb5bd;background:#f8f9fa;color:#343a40;text-decoration:none;font-size:0.95em;white-space:nowrap;';
+        }
+        var cssClass = 'family-books-editor-link-chip family-books-editor-link-' + kind;
+
+        return '<span class="' + escapeAttribute(cssClass) + '" contenteditable="false" data-family-books-link-kind="' + escapeAttribute(kind) + '" data-family-books-link-xref="' + escapeAttribute(xref) + '" data-family-books-link-label="' + escapeAttribute(label) + '" title="Family Books link: ' + escapeAttribute(xref) + '" style="' + escapeAttribute(style) + '">' + escapeHtml(icon + ' ' + label) + '</span>&nbsp;';
+    }
+
+    function insertRecordLink(xref, label) {
+        xref = String(xref || '').trim().toUpperCase();
+        label = shortcodePart(label || xref);
+        if (!/^([IFS])[0-9]+$/.test(xref)) {
+            insertHtml(recordShortcode(xref, label));
+            return;
+        }
+        if (richEditorActive()) {
+            insertHtml(editableRecordLinkHtml(xref, label));
+        } else {
+            insertHtml(recordShortcode(xref, label));
+        }
+    }
+
+    function imageShortcode(kind, target, caption, layout) {
+        return '[[' + kind + '|' + shortcodePart(target) + '|' + shortcodePart(caption || '') + '|' + shortcodePart(layout || currentImageLayout()) + ']]';
+    }
+
+    function imageShortcodeForSource(src, caption, layout) {
+        src = String(src || '').trim();
+        if (/^https?:\/\//i.test(src) && src.indexOf('media-download') !== -1) {
+            return imageShortcode('media-url', src, caption, layout);
+        }
+        if (/^M[A-Za-z0-9:_-]+$/i.test(src)) {
+            return imageShortcode('media', src.toUpperCase(), caption, layout);
+        }
+        return imageShortcode('book-image', src, caption, layout);
+    }
+
+    function editorFigureStyles(layout) {
+        var figureStyle = 'margin: 1rem auto; text-align: center; border: 1px dashed #c8c8c8; padding: 0.4rem; background: #fafafa;';
+        var imageStyle = 'max-width: 100%; height: auto; border: 1px solid #ddd; border-radius: 0.25rem; padding: 0.25rem; background: #fff;';
+
+        if (layout === 'thumb-left') {
+            figureStyle += ' float: left; max-width: 190px; margin: 0.25rem 1rem 1rem 0;';
+            imageStyle += ' max-width: 170px; max-height: 220px; object-fit: cover;';
+        } else if (layout === 'thumb-right') {
+            figureStyle += ' float: right; max-width: 190px; margin: 0.25rem 0 1rem 1rem;';
+            imageStyle += ' max-width: 170px; max-height: 220px; object-fit: cover;';
+        } else if (layout === 'thumb') {
+            imageStyle += ' max-width: 170px; max-height: 220px; object-fit: cover;';
+        } else if (layout === 'medium') {
+            imageStyle += ' max-width: 420px;';
+        } else if (layout === 'full') {
+            imageStyle += ' width: 100%;';
+        }
+
+        return { figure: figureStyle, image: imageStyle, caption: 'margin-top: 0.5rem; font-size: 0.95rem; color: #555; font-style: italic;' };
+    }
+
+    function editableImageFigureHtml(kind, target, caption, layout) {
+        layout = layout || currentImageLayout();
+        var src = '';
+
+        if (kind === 'book-image') {
+            src = bookImageUrl(target);
+        } else if (kind === 'media') {
+            src = mediaDownloadUrl(target);
+        } else if (kind === 'media-url') {
+            src = target;
+        }
+
+        if (!src) {
+            return '';
+        }
+
+        var styles = editorFigureStyles(layout);
+        var cssClass = imageClassForLayout(layout) + ' family-books-editor-image';
+
+        return '<figure class="' + escapeAttribute(cssClass) + '" style="' + escapeAttribute(styles.figure) + '" data-family-books-image-kind="' + escapeAttribute(kind) + '" data-family-books-image-target="' + escapeAttribute(target) + '" data-family-books-image-layout="' + escapeAttribute(layout) + '"><img src="' + escapeAttribute(src) + '" alt="' + escapeAttribute(caption || '') + '" style="' + escapeAttribute(styles.image) + '"><figcaption style="' + escapeAttribute(styles.caption) + '">' + escapeHtml(caption || '') + '</figcaption></figure>';
+    }
+
+    function insertImageShortcode(kind, target, caption, layout) {
+        var token = imageShortcode(kind, target, caption, layout);
+
+        if (richEditorActive()) {
+            var figure = editableImageFigureHtml(kind, target, caption || '', layout || currentImageLayout());
+            if (figure) {
+                insertHtml(figure);
+                return;
+            }
+        }
+
+        if (sourceMode) {
+            insertHtml('\n' + token + '\n');
+        } else {
+            insertHtml('<p>' + escapeHtml(token) + '</p>');
+        }
+    }
+
+    function insertImageForSource(src, caption, layout) {
+        src = String(src || '').trim();
+        if (/^https?:\/\//i.test(src) && src.indexOf('media-download') !== -1) {
+            insertImageShortcode('media-url', src, caption, layout);
+            return;
+        }
+        if (/^M[A-Za-z0-9:_-]+$/i.test(src)) {
+            insertImageShortcode('media', src.toUpperCase(), caption, layout);
+            return;
+        }
+        insertImageShortcode('book-image', src, caption, layout);
+    }
+
+    document.querySelectorAll('.family-books-insert-image').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var src = button.getAttribute('data-src') || '';
+            var caption = prompt('Caption for this image:', '');
+            if (caption === null) {
+                caption = '';
+            }
+            insertImageForSource(src, caption, currentImageLayout());
+        });
+    });
+
+    var insertSelectedImage = document.getElementById('family-books-insert-selected-image');
+    if (insertSelectedImage) {
+        insertSelectedImage.addEventListener('click', function () {
+            var select = document.getElementById('family-books-image-select');
+            var src = select ? select.value : '';
+            if (!src) {
+                alert('Choose an image first.');
+                return;
+            }
+            var caption = prompt('Caption for this image:', '');
+            if (caption === null) {
+                caption = '';
+            }
+            insertImageForSource(src, caption, currentImageLayout());
+        });
+    }
+
+
+    var insertWebtreesMedia = document.getElementById('family-books-insert-webtrees-media');
+    if (insertWebtreesMedia) {
+        insertWebtreesMedia.addEventListener('click', function () {
+            var value = prompt('Paste a webtrees media ID such as M967, or paste the full media-download image URL:', 'M');
+            if (!value) {
+                return;
+            }
+            value = value.trim();
+            var src = '';
+            if (/^https?:\/\//i.test(value)) {
+                if (value.indexOf('media-download') === -1) {
+                    alert('Please paste a webtrees media-download image URL, or just use a media ID such as M967.');
+                    return;
+                }
+                src = value;
+            } else {
+                src = mediaDownloadUrl(value);
+            }
+            if (!src) {
+                alert('Please enter a valid webtrees media ID, for example M967.');
+                return;
+            }
+            var caption = prompt('Caption for this image:', '');
+            if (/^https?:\/\//i.test(src)) { insertImageShortcode('media-url', src, caption || '', currentImageLayout()); } else { insertImageShortcode('media', value.toUpperCase(), caption || '', currentImageLayout()); }
+        });
+    }
+
+
+    function showBookDetailStatus(message) {
+        var status = document.getElementById('family-books-book-detail-status');
+        if (!status) {
+            return;
+        }
+        status.classList.remove('d-none');
+        status.textContent = message;
+    }
+
+    function copyTextToClipboard(text, successMessage) {
+        text = String(text || '').trim();
+        if (!text) {
+            alert('No path was available to copy.');
+            return;
+        }
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(function () {
+                alert(successMessage || ('Copied: ' + text));
+            }).catch(function () {
+                window.prompt('Copy this path:', text);
+            });
+            return;
+        }
+        window.prompt('Copy this path:', text);
+    }
+
+    document.querySelectorAll('.family-books-copy-path').forEach(function (button) {
+        button.addEventListener('click', function () {
+            copyTextToClipboard(button.getAttribute('data-copy') || '', 'Chapter image path copied. Edit a chapter, choose Insert image, or paste this path manually.');
+        });
+    });
+
+    document.querySelectorAll('.family-books-set-cover').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var field = document.getElementById('family-books-cover-image');
+            if (field) {
+                field.value = button.getAttribute('data-path') || '';
+                field.focus();
+                showBookDetailStatus('Cover image path added. Click Save book details to apply it.');
+            }
+        });
+    });
+
+    document.querySelectorAll('.family-books-set-hero').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var field = document.getElementById('family-books-hero-image');
+            if (field) {
+                field.value = button.getAttribute('data-path') || '';
+                field.focus();
+                showBookDetailStatus('Hero image path added. Click Save book details to apply it.');
+            }
+        });
+    });
+
+    var source = sourceEditor();
+    if (source) {
+        source.addEventListener('input', scheduleLivePreview);
+        source.addEventListener('keyup', saveEditorSelection);
+        source.addEventListener('mouseup', saveEditorSelection);
+        source.addEventListener('focus', saveEditorSelection);
+        source.addEventListener('paste', function (event) {
+            var clipboard = event.clipboardData || window.clipboardData;
+            if (!clipboard) {
+                return;
+            }
+
+            var hasFile = false;
+            if (clipboard.items) {
+                Array.prototype.forEach.call(clipboard.items, function (item) {
+                    if (item.kind === 'file') {
+                        hasFile = true;
+                    }
+                });
+            }
+
+            if (hasFile) {
+                event.preventDefault();
+                alert('Images cannot be pasted directly into the editor because they make the page too large to save. Upload the image in Book images, then insert it.');
+                return;
+            }
+        });
+    }
+    updateLivePreview();
+    initialiseWebtreesRichEditor();
+
+    document.querySelectorAll('form.family-books-chapter-editor').forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+            syncToSource();
+
+            var source = sourceEditor();
+            if (source && /src=["']data:/i.test(source.value)) {
+                event.preventDefault();
+                alert('The chapter contains a pasted embedded image. Upload images through Book images, then insert them.');
+                return;
+            }
+
+            if (source && source.value.length > 750000) {
+                event.preventDefault();
+                alert('This chapter is too large to save safely. Remove pasted images or very large content, then try again.');
+                return;
+            }
+
+            var button = form.querySelector('.family-books-save-chapter');
+            if (button) {
+                button.disabled = true;
+                button.textContent = 'Saving...';
+            }
+        });
+    });
+}());
+</script>

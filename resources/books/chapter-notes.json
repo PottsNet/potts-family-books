@@ -1,0 +1,30 @@
+{
+    "updated": "2026-07-02T00:00:00+10:00",
+    "chapters": {
+        "example-english-royal-family/01-introduction": {
+            "status": "published",
+            "note": "Sample chapter bundled for demonstration.",
+            "updated": "2026-07-02T00:00:00+10:00"
+        },
+        "example-english-royal-family/02-norman-and-plantagenet-kings": {
+            "status": "published",
+            "note": "Sample chapter bundled for demonstration.",
+            "updated": "2026-07-02T00:00:00+10:00"
+        },
+        "example-english-royal-family/03-tudors-and-stuarts": {
+            "status": "published",
+            "note": "Sample chapter bundled for demonstration.",
+            "updated": "2026-07-02T00:00:00+10:00"
+        },
+        "example-english-royal-family/04-victoria-and-the-modern-monarchy": {
+            "status": "published",
+            "note": "Sample chapter bundled for demonstration.",
+            "updated": "2026-07-02T00:00:00+10:00"
+        },
+        "example-english-royal-family/05-how-to-adapt-this-book": {
+            "status": "published",
+            "note": "Sample chapter bundled for demonstration.",
+            "updated": "2026-07-02T00:00:00+10:00"
+        }
+    }
+}

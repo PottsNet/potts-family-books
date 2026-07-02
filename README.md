@@ -1,0 +1,195 @@
+# Potts Family Book for webtrees
+
+Potts Family Book adds a **Books** menu item to webtrees and lets tree managers publish family-history books as chapter-based HTML pages.
+
+The module is designed for digitised family booklets, migration stories, ancestor biographies, local-history chapters and other long-form family history material that is easier to read as a book than as isolated GEDCOM facts.
+
+## Version
+
+`1.0.3-beta.6`
+
+This is a public beta package prepared for GitHub. It removes private bundled family books, includes one small demonstration book using the English royal family as sample content and improves the first-run manager workflow, page layout, module settings flow and book image workflow guidance.
+
+## Features
+
+- Adds a **Books** item to the main webtrees menu.
+- Displays books with cover pages, hero images, tags, metadata and chapter contents.
+- Supports chapter-based HTML pages.
+- Provides manager-only book and chapter editing.
+- Includes per-book image upload and image insertion tools.
+- Supports person, family, source and media shortcodes.
+- Adds optional individual-page mentions through a **Family books** tab.
+- Includes public search, book-level search and search highlighting.
+- Provides optional print/export view for browser printing or saving as PDF.
+- Includes chapter research status, manager notes, backups, restore and health checks.
+- Provides a proper module settings page from the webtrees module list/configuration area.
+
+## Requirements
+
+- webtrees 2.2.x recommended.
+- PHP version supported by your webtrees installation.
+- Write access for the web server user to `resources/books/` if managers will edit books through the web interface.
+
+## Installation
+
+1. Download the release ZIP from GitHub.
+2. Extract it.
+3. Upload the `potts-family-books` folder to:
+
+```text
+modules_v4/potts-family-books
+```
+
+4. In webtrees, go to **Control panel → Modules** and enable **Potts Family Book**.
+5. Open the **Books** menu item on your tree.
+6. If you are logged in as a manager, use **Create a new book** or **Manage books** from the top of the library page.
+
+## First setup
+
+The public package includes a demonstration book:
+
+```text
+Example Book: The English Royal Family
+```
+
+It is included only as a guide to layout, images, chapters and shortcodes. You can leave it visible while testing, hide it from the module settings page, unpublish it, delete it, or replace it with your own book.
+
+To manage books, log in as a tree manager and open:
+
+```text
+Books → Manage books
+```
+
+Managers also see direct **Create a new book** and **Manage books** buttons on the library page.
+
+## Settings
+
+Open **Control panel → Modules → Potts Family Book → Settings/configure** to configure:
+
+- Library page title.
+- Library introduction text.
+- Whether the bundled example book is shown.
+- Default visibility for newly created books.
+- Whether print/export view is available.
+- Whether the individual-page **Family books** tab is shown.
+- Whether visitors can search books.
+- Default inserted image layout.
+
+## Book storage
+
+The module stores editable book content in:
+
+```text
+resources/books/
+```
+
+Important files are:
+
+```text
+resources/books/books.json
+resources/books/settings.json
+resources/books/chapter-notes.json
+resources/books/<book-slug>/<chapter-slug>.html
+resources/books/<book-slug>/images/
+```
+
+When updating the module, take care not to overwrite your own `resources/books/` content. A future version may move user content outside the module folder, but this beta keeps the existing simple storage structure.
+
+## Creating a book
+
+1. Open **Books** while logged in as a manager.
+2. Select **Create a new book**, or open **Manage books** and use the **Create new book** section.
+3. Enter a title, optional slug, author/compiler, year, description and tags.
+4. Click **Manage** beside the new book.
+5. Add or rename chapters.
+6. Upload book images and insert them into chapters from the chapter editor.
+7. Set chapter research status to **Published** when ready.
+8. Mark the book as **Published** when visitors should see it.
+
+Managers can see draft and unpublished content. Public visitors only see published books and chapters.
+
+## Images and photos
+
+Photos are stored per book. When a manager uploads an image for a book, the module saves it into:
+
+```text
+resources/books/<book-slug>/images/
+```
+
+After upload, open a chapter for editing and choose the image from the editor tools. The editor inserts a clean shortcode such as:
+
+```text
+[[book-image|images/example.jpg|Caption text|thumb-right]]
+```
+
+The module also lets managers set uploaded images as the book cover or hero image. webtrees media records can be inserted into chapters without copying the original media file into the book folder.
+
+Directly pasting images into the rich editor is blocked, because pasted base64 images make chapter HTML very large and difficult to back up safely.
+
+## Shortcodes
+
+Inside chapter HTML, use shortcodes to link back to webtrees records:
+
+```text
+[[I1|Example person]]
+[[F1|Example family]]
+[[S1|Example source]]
+[[M1|Example media record]]
+```
+
+Replace the example IDs with the actual webtrees record IDs from your tree.
+
+Book image shortcode example:
+
+```text
+[[book-image|images/example.jpg|Caption text|thumb-right]]
+```
+
+Supported image layouts include:
+
+```text
+thumb-right
+thumb-left
+thumb
+medium
+full
+```
+
+## Privacy notes
+
+The individual-page tab and person links rely on webtrees privacy checks. Do not publish sensitive notes, private images, living-person details or copyrighted material unless you have the right to do so.
+
+Only trusted managers should be allowed to edit chapter HTML.
+
+## GitHub packaging notes
+
+The public repository should not include private family books, generated index files, reports or backups. The included `.gitignore` excludes common generated files such as:
+
+```text
+resources/books/person-index.php
+resources/books/family-index.php
+resources/books/source-index.php
+resources/books/person-media-index.php
+resources/books/media-fact-index.php
+resources/books/book-health-report.json
+resources/books/_chapter-backups/
+resources/books/_deleted-chapters/
+resources/books/*.bak
+resources/books/*.csv
+```
+
+## Support
+
+Use GitHub issues for bugs, suggestions and compatibility reports:
+
+```text
+https://github.com/PottsNet/potts-family-books/issues
+```
+
+## Licence
+
+GPL-3.0-or-later.
+
+## Upgrading
+
+Before updating this module, back up `resources/books/`. This folder contains created books, chapter HTML files and uploaded book images. Replacing the module folder without a backup can remove user-created book content.

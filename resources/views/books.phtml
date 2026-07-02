@@ -1,0 +1,202 @@
+<?php
+/** @var string $title */
+/** @var array<int,array<string,mixed>> $books */
+/** @var string $base_url */
+/** @var bool $can_manage */
+/** @var string|null $manage_url */
+/** @var string|null $create_url */
+/** @var string|null $settings_url */
+/** @var array<string,mixed> $settings */
+/** @var string $search_query */
+/** @var array<int,array<string,string|int>> $search_results */
+/** @var bool $search_enabled */
+
+$book_count = count($books);
+$search_enabled = $search_enabled ?? true;
+$settings = isset($settings) && is_array($settings) ? $settings : [];
+$library_title = trim((string) ($settings['library_title'] ?? 'Family books'));
+if ($library_title === '') {
+    $library_title = 'Family books';
+}
+$library_intro = trim((string) ($settings['library_intro'] ?? 'Explore digitised family history books, photographs and stories preserved for current and future generations.'));
+$create_url = isset($create_url) ? (string) $create_url : '';
+$settings_url = isset($settings_url) ? (string) $settings_url : '';
+$manage_url = isset($manage_url) ? (string) $manage_url : '';
+
+$chapter_count = 0;
+foreach ($books as $book) {
+    $chapter_count += (int) ($book['chapter_count'] ?? 0);
+}
+?>
+
+<div class="family-books-index">
+    <?php if (!empty($message)) : ?>
+        <div class="alert alert-warning"><?= htmlspecialchars((string) $message, ENT_QUOTES, 'UTF-8') ?></div>
+    <?php endif ?>
+
+    <section class="family-books-library-hero">
+        <div class="family-books-library-hero-inner">
+            <h2><?= htmlspecialchars($library_title, ENT_QUOTES, 'UTF-8') ?></h2>
+            <p class="lead mb-2">
+                <?= htmlspecialchars($library_intro, ENT_QUOTES, 'UTF-8') ?>
+            </p>
+            <p class="mb-0">
+                These books bring together family memories, photographs and links back into the family tree, making it easier to read the stories behind the names.
+            </p>
+            <div class="family-books-library-stats" aria-label="Family books summary">
+                <span class="family-books-stat"><?= htmlspecialchars((string) $book_count, ENT_QUOTES, 'UTF-8') ?> books</span>
+                <span class="family-books-stat"><?= htmlspecialchars((string) $chapter_count, ENT_QUOTES, 'UTF-8') ?> chapters</span>
+                <span class="family-books-stat">Photos and family links included</span>
+            </div>
+            <?php if (!empty($search_enabled)) : ?>
+            <?php
+            $search_form_action = (string) $base_url;
+            $search_hidden_fields = [];
+            $query_position = strpos($search_form_action, '?');
+            if ($query_position !== false) {
+                $query_string = substr($search_form_action, $query_position + 1);
+                $search_form_action = substr($search_form_action, 0, $query_position);
+                parse_str($query_string, $search_hidden_fields);
+                unset($search_hidden_fields['search']);
+            }
+            ?>
+            <form class="family-books-search-form mt-3" method="get" action="<?= htmlspecialchars($search_form_action, ENT_QUOTES, 'UTF-8') ?>">
+                <?php foreach ($search_hidden_fields as $field_name => $field_value) : ?>
+                    <?php if (is_scalar($field_value)) : ?>
+                        <input type="hidden" name="<?= htmlspecialchars((string) $field_name, ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars((string) $field_value, ENT_QUOTES, 'UTF-8') ?>">
+                    <?php endif ?>
+                <?php endforeach ?>
+                <input class="form-control" type="search" name="search" value="<?= htmlspecialchars((string) ($search_query ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Search all family books..." aria-label="Search all family books">
+                <button class="btn btn-primary" type="submit">Search books</button>
+                <?php if (!empty($search_query)) : ?>
+                    <a class="btn btn-outline-secondary" href="<?= htmlspecialchars($base_url, ENT_QUOTES, 'UTF-8') ?>">Clear</a>
+                <?php endif ?>
+            </form>
+            <?php else : ?>
+                <p class="small text-muted mt-3 mb-0">Book search is currently available to registered managers only.</p>
+            <?php endif ?>
+            <?php if (!empty($can_manage) && $manage_url !== '') : ?>
+                <div class="family-books-admin-actions family-books-library-manager-actions" aria-label="Book management actions">
+                    <?php if ($create_url !== '') : ?>
+                        <a class="btn btn-primary" href="<?= htmlspecialchars($create_url, ENT_QUOTES, 'UTF-8') ?>">Create a new book</a>
+                    <?php endif ?>
+                    <a class="btn btn-primary" href="<?= htmlspecialchars($manage_url, ENT_QUOTES, 'UTF-8') ?>">Manage books</a>
+                    <span class="family-books-admin-note">Site administrators can adjust module settings from Control panel → Modules.</span>
+                </div>
+            <?php endif ?>
+        </div>
+    </section>
+
+    <?php if (!empty($search_query)) : ?>
+        <section class="card family-books-search-results mb-3">
+            <div class="card-body">
+                <h3 class="h4">Search results for “<?= htmlspecialchars((string) $search_query, ENT_QUOTES, 'UTF-8') ?>”</h3>
+                <?php if (empty($search_results)) : ?>
+                    <p class="text-muted mb-0">No matching chapters were found.</p>
+                <?php else : ?>
+                    <div class="list-group">
+                        <?php foreach ($search_results as $result) : ?>
+                            <a class="list-group-item list-group-item-action" href="<?= htmlspecialchars((string) ($result['url'] ?? '#'), ENT_QUOTES, 'UTF-8') ?>">
+                                <span class="family-books-search-meta"><?= htmlspecialchars((string) ($result['book_title'] ?? 'Family book'), ENT_QUOTES, 'UTF-8') ?> &rsaquo; Chapter <?= htmlspecialchars((string) ($result['chapter_number'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
+                                <strong><?= htmlspecialchars((string) ($result['chapter_title'] ?? 'Untitled chapter'), ENT_QUOTES, 'UTF-8') ?></strong>
+                                <?php if (!empty($result['snippet_html'])) : ?>
+                                    <p><?= (string) $result['snippet_html'] ?></p>
+                                <?php elseif (!empty($result['snippet'])) : ?>
+                                    <p><?= htmlspecialchars((string) $result['snippet'], ENT_QUOTES, 'UTF-8') ?></p>
+                                <?php endif ?>
+                                <?php if (!empty($result['reading_label'])) : ?>
+                                    <span class="family-books-reading-pill mt-1"><?= htmlspecialchars((string) $result['reading_label'], ENT_QUOTES, 'UTF-8') ?></span>
+                                <?php endif ?>
+                            </a>
+                        <?php endforeach ?>
+                    </div>
+                <?php endif ?>
+            </div>
+        </section>
+    <?php endif ?>
+
+    <?php if ($book_count === 0) : ?>
+        <section class="card family-books-empty-state">
+            <div class="card-body">
+                <h3 class="h4">No books have been created yet</h3>
+                <?php if (!empty($can_manage) && $create_url !== '') : ?>
+                    <p>Start by creating your first family history book. You can add chapters, images, family links and webtrees record references.</p>
+                    <a class="btn btn-primary" href="<?= htmlspecialchars($create_url, ENT_QUOTES, 'UTF-8') ?>">Create your first book</a>
+                <?php else : ?>
+                    <p class="mb-0 text-muted">No published books are available yet.</p>
+                <?php endif ?>
+            </div>
+        </section>
+    <?php else : ?>
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 family-books-grid">
+        <?php foreach ($books as $book) : ?>
+            <?php
+            $book_url = (string) ($book['book_url'] ?? '#');
+            $cover_image_url = (string) ($book['cover_image_url'] ?? '');
+            $chapter_total = (int) ($book['chapter_count'] ?? 0);
+            $reading_label = (string) ($book['reading_label'] ?? '');
+            $tags = is_array($book['tags'] ?? null) ? $book['tags'] : [];
+            ?>
+            <div class="col">
+                <article class="card h-100">
+                    <a class="family-books-card-image" href="<?= htmlspecialchars($book_url, ENT_QUOTES, 'UTF-8') ?>" aria-label="Open <?= htmlspecialchars((string) ($book['title'] ?? 'book'), ENT_QUOTES, 'UTF-8') ?>">
+                        <?php if ($cover_image_url !== '') : ?>
+                            <img src="<?= htmlspecialchars($cover_image_url, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) ($book['title'] ?? 'Family book'), ENT_QUOTES, 'UTF-8') ?> cover image" loading="lazy">
+                        <?php else : ?>
+                            <span class="family-books-card-fallback" aria-hidden="true">📖</span>
+                        <?php endif ?>
+                    </a>
+
+                    <div class="card-body d-flex flex-column">
+                        <h3 class="card-title h4">
+                            <a href="<?= htmlspecialchars($book_url, ENT_QUOTES, 'UTF-8') ?>">
+                                <?= htmlspecialchars((string) ($book['title'] ?? 'Untitled book'), ENT_QUOTES, 'UTF-8') ?>
+                            </a>
+                            <?php if (($book['published'] ?? true) === false) : ?>
+                                <span class="family-books-draft-badge">Draft</span>
+                            <?php endif ?>
+                        </h3>
+
+                        <?php if (!empty($book['subtitle'])) : ?>
+                            <p class="text-muted mb-2"><?= htmlspecialchars((string) $book['subtitle'], ENT_QUOTES, 'UTF-8') ?></p>
+                        <?php endif ?>
+
+                        <p class="family-books-card-meta mb-2">
+                            <?php if (!empty($book['author'])) : ?>
+                                <?= htmlspecialchars((string) $book['author'], ENT_QUOTES, 'UTF-8') ?>
+                                <?php if (!empty($book['year'])) : ?>
+                                    &middot;
+                                <?php endif ?>
+                            <?php endif ?>
+                            <?php if (!empty($book['year'])) : ?>
+                                <?= htmlspecialchars((string) $book['year'], ENT_QUOTES, 'UTF-8') ?>
+                                &middot;
+                            <?php endif ?>
+                            <?= htmlspecialchars((string) $chapter_total, ENT_QUOTES, 'UTF-8') ?> chapters
+                            <?php if ($reading_label !== '') : ?>
+                                &middot; <?= htmlspecialchars($reading_label, ENT_QUOTES, 'UTF-8') ?>
+                            <?php endif ?>
+                        </p>
+
+                        <?php if ($tags !== []) : ?>
+                            <div class="family-books-tags">
+                                <?php foreach ($tags as $tag) : ?>
+                                    <span class="family-books-tag"><?= htmlspecialchars((string) $tag, ENT_QUOTES, 'UTF-8') ?></span>
+                                <?php endforeach ?>
+                            </div>
+                        <?php endif ?>
+
+                        <?php if (!empty($book['description'])) : ?>
+                            <p><?= htmlspecialchars((string) $book['description'], ENT_QUOTES, 'UTF-8') ?></p>
+                        <?php endif ?>
+
+                        <p class="mt-auto mb-0">
+                            <a class="btn btn-primary" href="<?= htmlspecialchars($book_url, ENT_QUOTES, 'UTF-8') ?>">View book</a>
+                        </p>
+                    </div>
+                </article>
+            </div>
+        <?php endforeach ?>
+    </div>
+    <?php endif ?>
+</div>

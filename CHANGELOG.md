@@ -1,0 +1,76 @@
+# Changelog
+
+## 1.0.3-beta.6 - 2026-07-02
+
+### Changed
+
+- Increased book image upload limit to 8 MB and made upload wording consistent.
+- Added a clear backup warning to the module settings page because book content is stored under `resources/books/`.
+- Collapsed advanced maintenance by default on the settings page and added settings-page styling that works in the administration layout.
+- Changed book-image cards from “Insert in chapter” to “Copy chapter path” outside the chapter editor to avoid confusion.
+- Added cover/hero image feedback reminding managers to save book details after setting an image.
+- Removed the unused legacy `editor.phtml` view from the public package.
+
+## 1.0.3-beta.5 - 2026-07-02
+
+### Changed
+
+- Improved the Manage family books layout so the existing book list and create-book workflow have clearer page hierarchy.
+- Added a How photos work guide to explain that images are uploaded after selecting a book.
+- Added clearer per-book image upload guidance showing where photos are stored.
+- Added a selected-book summary panel with quick links to upload photos and manage chapters.
+- Widened the create-book section and made the form less cramped on larger screens.
+- Updated package version metadata to `1.0.3-beta.5`.
+
+## 1.0.3-beta.4 - 2026-07-02
+
+### Changed
+
+- Changed the module title shown in the webtrees module list to `Potts Family Book`.
+- Added a proper webtrees module configuration page using the module settings/configure action.
+- Moved module settings and advanced maintenance out of the book management page.
+- Removed the Settings button from the public book library page.
+- Kept the public library page focused on reading, creating and managing books.
+- Updated package version metadata to `1.0.3-beta.4`.
+
+## 1.0.3-beta.3 - 2026-07-02
+
+### Changed
+
+- Reworked the manager page layout so the everyday workflow appears first: getting started, existing books and create new book.
+- Moved settings into a cleaner full-width settings card below the main workspace.
+- Moved release checks, research workflow and detailed health checks into an Advanced maintenance section.
+- Replaced the manager Bootstrap row/column layout with module-specific grid classes to reduce theme layout conflicts.
+- Improved the bundled example book cover image and changed library cover thumbnails to display the full cover instead of cropping it.
+- Improved visibility of manager action buttons on the public library page.
+- Updated package version metadata to `1.0.3-beta.3`.
+
+## 1.0.3-beta.2 - 2026-07-02
+
+### Changed
+
+- Improved the first-run experience for new installations.
+- Added manager call-to-action buttons on the public library page for creating books, managing books and opening settings.
+- Added an empty-state message when no books have been created or published.
+- Expanded the settings panel with library title, library introduction, show/hide example book, default new-book visibility and print/export controls.
+- Added a getting-started panel to the manager screen.
+- New books now open directly in the manager after creation.
+- Updated package version metadata to `1.0.3-beta.2`.
+
+## 1.0.3-beta.1 - 2026-07-02
+
+### Changed
+
+- Prepared the module for public GitHub release.
+- Removed private bundled family books, generated indexes, reports, backups and CSV files from the release package.
+- Added a small demonstration book using the English royal family as sample content.
+- Replaced Potts/Carr-specific helper text in the manager screen with generic examples.
+- Added GitHub latest-version and support URLs to the module metadata.
+- Added upload validation using `getimagesize()` after image upload.
+- Added `.gitignore`, `LICENSE`, `CHANGELOG.md` and `latest-version.txt`.
+
+## 1.0.2
+
+- Added chapter deletion and recovery.
+- Public visitors only see published books and chapters.
+- Existing chapter backups and image handling retained.
