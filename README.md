@@ -6,9 +6,9 @@ The module is designed for digitised family booklets, migration stories, ancesto
 
 ## Version
 
-`1.0.3-beta.6`
+`1.0.3-beta.8`
 
-This is a public beta package prepared for GitHub. It includes one small demonstration book using the English royal family as sample content and improves the first-run manager workflow, page layout, module settings flow and book image workflow guidance.
+This is a public beta package prepared for GitHub. It removes private bundled family books, includes one small demonstration book using the English royal family as sample content and moves editable book content into the protected webtrees data folder so module updates do not overwrite created books.
 
 ## Features
 
@@ -28,7 +28,7 @@ This is a public beta package prepared for GitHub. It includes one small demonst
 
 - webtrees 2.2.x recommended.
 - PHP version supported by your webtrees installation.
-- Write access for the web server user to `resources/books/` if managers will edit books through the web interface.
+- Write access for the web server user to `data/family-books/` if managers will edit books through the web interface.
 
 ## Installation
 
@@ -77,23 +77,39 @@ Open **Control panel → Modules → Potts Family Book → Settings/configure** 
 
 ## Book storage
 
-The module stores editable book content in:
+Editable book content is stored outside the module folder in the protected webtrees data area:
 
 ```text
-resources/books/
+data/family-books/
 ```
 
 Important files are:
 
 ```text
-resources/books/books.json
-resources/books/settings.json
-resources/books/chapter-notes.json
-resources/books/<book-slug>/<chapter-slug>.html
-resources/books/<book-slug>/images/
+data/family-books/books.json
+data/family-books/settings.json
+data/family-books/chapter-notes.json
+data/family-books/<book-slug>/<chapter-slug>.html
+data/family-books/<book-slug>/images/
 ```
 
-When updating the module, take care not to overwrite your own `resources/books/` content. A future version may move user content outside the module folder, but this beta keeps the existing simple storage structure.
+The module still includes a small starter/example book under `resources/books/`. On first run, if `data/family-books/books.json` does not exist, the module copies that starter content into `data/family-books/`. After that, the data folder is the live source of truth. Updating or replacing `modules_v4/potts-family-books/` should not overwrite created books.
+
+### Migrating from an older beta
+
+If you used an earlier beta that stored real books in:
+
+```text
+modules_v4/potts-family-books/resources/books/
+```
+
+copy that entire folder to:
+
+```text
+data/family-books/
+```
+
+before replacing the module folder with this version. This is especially important if you update modules by deleting and replacing the whole module directory.
 
 ## Creating a book
 
@@ -113,7 +129,7 @@ Managers can see draft and unpublished content. Public visitors only see publish
 Photos are stored per book. When a manager uploads an image for a book, the module saves it into:
 
 ```text
-resources/books/<book-slug>/images/
+data/family-books/<book-slug>/images/
 ```
 
 After upload, open a chapter for editing and choose the image from the editor tools. The editor inserts a clean shortcode such as:
@@ -166,16 +182,16 @@ Only trusted managers should be allowed to edit chapter HTML.
 The public repository should not include private family books, generated index files, reports or backups. The included `.gitignore` excludes common generated files such as:
 
 ```text
-resources/books/person-index.php
-resources/books/family-index.php
-resources/books/source-index.php
-resources/books/person-media-index.php
-resources/books/media-fact-index.php
-resources/books/book-health-report.json
-resources/books/_chapter-backups/
-resources/books/_deleted-chapters/
-resources/books/*.bak
-resources/books/*.csv
+data/family-books/person-index.php
+data/family-books/family-index.php
+data/family-books/source-index.php
+data/family-books/person-media-index.php
+data/family-books/media-fact-index.php
+data/family-books/book-health-report.json
+data/family-books/_chapter-backups/
+data/family-books/_deleted-chapters/
+data/family-books/*.bak
+data/family-books/*.csv
 ```
 
 ## Support
@@ -192,4 +208,4 @@ GPL-3.0-or-later.
 
 ## Upgrading
 
-Before updating this module, back up `resources/books/`. This folder contains created books, chapter HTML files and uploaded book images. Replacing the module folder without a backup can remove user-created book content.
+From `1.0.3-beta.8`, created books are stored in `data/family-books/` rather than inside the module folder. Back up `data/family-books/` with the rest of your webtrees data. If you are upgrading from an older beta, copy `modules_v4/potts-family-books/resources/books/` to `data/family-books/` before replacing the module folder.

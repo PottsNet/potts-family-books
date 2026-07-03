@@ -94,7 +94,7 @@ if ($is_chapter_editing) {
 } else {
     $workspace_class .= ' family-books-manage-workspace-selected';
 }
-$book_image_folder_label = $selected_book_slug !== '' ? 'resources/books/' . $selected_book_slug . '/images/' : 'resources/books/[book-slug]/images/';
+$book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $selected_book_slug . '/images/' : 'data/family-books/[book-slug]/images/';
 
 ?>
 
@@ -429,7 +429,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'resources/books/' . $se
                         <?php endforeach ?>
                     </div>
                     <div class="card-footer small text-muted">
-                        Deleted chapters are removed from the book but their HTML is preserved under <code>resources/books/_deleted-chapters/</code>. Book images are never deleted automatically because other chapters may use them.
+                        Deleted chapters are removed from the book but their HTML is preserved under <code>data/family-books/_deleted-chapters/</code>. Book images are never deleted automatically because other chapters may use them.
                     </div>
                 </div>
                 <?php endif ?>
@@ -622,7 +622,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'resources/books/' . $se
                             <input type="hidden" name="action" value="delete-chapter">
                             <input type="hidden" name="book_slug" value="<?= htmlspecialchars($selected_book_slug, ENT_QUOTES, 'UTF-8') ?>">
                             <input type="hidden" name="chapter_slug" value="<?= htmlspecialchars((string) ($edit_chapter['slug'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
-                            <p class="mb-2">This removes the chapter from the book and archives its HTML and research details under <code>resources/books/_deleted-chapters/</code>.</p>
+                            <p class="mb-2">This removes the chapter from the book and archives its HTML and research details under <code>data/family-books/_deleted-chapters/</code>.</p>
                             <p class="small text-muted">Images are not deleted because they may also be used elsewhere. Existing timestamped chapter backups remain available on the server.</p>
                             <button class="btn btn-danger" type="submit" <?= count($selected_book_chapters) <= 1 ? 'disabled' : '' ?> onclick="return confirm('Delete this chapter from the book? The content will be archived, but the chapter will disappear from the book immediately.');">Delete this chapter</button>
                             <?php if (count($selected_book_chapters) <= 1) : ?>
@@ -715,7 +715,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'resources/books/' . $se
                 <div class="card-header"><strong>Photo workflow</strong></div>
                 <div class="card-body">
                     <p class="mb-2">Photos are uploaded after a book is selected. This keeps each book's images together and avoids saving pasted images inside chapter HTML.</p>
-                    <p class="small text-muted mb-0">Expected folder: <code>resources/books/[book-slug]/images/</code></p>
+                    <p class="small text-muted mb-0">Expected folder: <code>data/family-books/[book-slug]/images/</code></p>
                 </div>
             </div>
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.3-beta.8 - 2026-07-04
+
+- Fixed an infinite recursion bug in `settingsFilePath()` introduced during the protected data-folder migration.
+- Fixed `maintenanceReportFilePath()` to write the health report to `data/family-books/book-health-report.json`.
+
+## 1.0.3-beta.7 - 2026-07-03
+
+### Changed
+
+- Moved live editable book storage from `resources/books/` inside the module to `data/family-books/` behind the webtrees data folder.
+- Added first-run seeding from the bundled example book into `data/family-books/` when no data folder book library exists yet.
+- Added protected image delivery through the module route so book images can live outside the public module asset folder.
+- Updated manager/settings file paths and documentation to show the new protected data location.
+- Updated package version metadata to `1.0.3-beta.7`.
+
 ## 1.0.3-beta.6 - 2026-07-02
 
 ### Changed

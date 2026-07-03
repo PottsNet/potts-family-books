@@ -12,6 +12,7 @@ use Fisharebest\Webtrees\Menu;
 use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Tree;
 use Fisharebest\Webtrees\View;
+use Fisharebest\Webtrees\Webtrees;
 use Fisharebest\Webtrees\Module\AbstractModule;
 use Fisharebest\Webtrees\Module\ModuleCustomInterface;
 use Fisharebest\Webtrees\Module\ModuleCustomTrait;
@@ -26,6 +27,7 @@ use Fisharebest\Webtrees\Module\ModuleTabTrait;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use function response;
 
 return new class extends AbstractModule implements ModuleCustomInterface, ModuleConfigInterface, ModuleGlobalInterface, ModuleMenuInterface, ModuleTabInterface, RequestHandlerInterface
 {
@@ -36,7 +38,8 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     use ModuleTabTrait;
 
     private const ROUTE_URL = '/tree/{tree}/family-books';
-    private const VERSION = '1.0.3-beta.6';
+    private const VERSION = '1.0.3-beta.8';
+    private const BOOK_DATA_DIR = 'family-books';
     private const MAX_IMAGE_UPLOAD_BYTES = 8388608; // 8 MB
 
     public function title(): string
@@ -75,7 +78,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
         $settings = $this->loadSettings();
         $books = $this->loadBooks();
-        $books_writable = is_writable($this->resourcesFolder() . 'books') && is_writable($this->resourcesFolder() . 'books/books.json');
+        $books_writable = is_writable($this->booksPath()) && is_writable($this->booksFilePath());
         $health_report = $this->healthCheck($books);
         $stable_release_summary = $this->stableReleaseSummary($books, $health_report, $books_writable);
 
@@ -86,8 +89,8 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             'stable_release_summary'   => $stable_release_summary,
             'settings_file'            => $this->settingsFilePath(),
             'maintenance_report_file'  => $this->maintenanceReportFilePath(),
-            'books_file'               => $this->resourcesFolder() . 'books/books.json',
-            'books_root'               => $this->resourcesFolder() . 'books/',
+            'books_file'               => $this->booksFilePath(),
+            'books_root'               => $this->booksPath() . DIRECTORY_SEPARATOR,
             'is_writable'              => $books_writable,
             'config_url'               => $this->getConfigLink(),
         ]);
@@ -132,6 +135,86 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     public function resourcesFolder(): string
     {
         return __DIR__ . '/resources/';
+    }
+
+    /**
+     * User-created books live in webtrees/data/family-books so module updates
+     * can replace the module folder without overwriting book content.
+     */
+    private function booksRootPath(): string
+    {
+        $data_dir = defined(Webtrees::class . '::DATA_DIR') ? Webtrees::DATA_DIR : dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR;
+        $root = rtrim(str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $data_dir), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . self::BOOK_DATA_DIR;
+
+        $this->ensureBooksRootPath($root);
+
+        return $root;
+    }
+
+    private function booksPath(string $relative = ''): string
+    {
+        $relative = trim(str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $relative), DIRECTORY_SEPARATOR);
+
+        return $relative === '' ? $this->booksRootPath() : $this->booksRootPath() . DIRECTORY_SEPARATOR . $relative;
+    }
+
+    private function packagedBooksRootPath(): string
+    {
+        return $this->resourcesFolder() . 'books';
+    }
+
+    private function ensureBooksRootPath(string $root): void
+    {
+        if (!is_dir($root)) {
+            @mkdir($root, 0775, true);
+        }
+
+        // First run migration/seed. If data/family-books has no books.json yet,
+        // copy the bundled starter/example content into the protected data folder.
+        if (is_dir($root) && !is_file($root . DIRECTORY_SEPARATOR . 'books.json') && is_dir($this->packagedBooksRootPath())) {
+            $this->copyDirectoryIfMissing($this->packagedBooksRootPath(), $root);
+        }
+    }
+
+    private function copyDirectoryIfMissing(string $source, string $target): void
+    {
+        if (!is_dir($source) || !is_dir($target)) {
+            return;
+        }
+
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($source, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::SELF_FIRST
+        );
+
+        foreach ($iterator as $item) {
+            if (!$item instanceof \SplFileInfo) {
+                continue;
+            }
+
+            $relative = substr($item->getPathname(), strlen($source) + 1);
+            $destination = $target . DIRECTORY_SEPARATOR . $relative;
+
+            if ($item->isDir()) {
+                if (!is_dir($destination)) {
+                    @mkdir($destination, 0775, true);
+                }
+                continue;
+            }
+
+            if ($item->isFile() && !is_file($destination)) {
+                $folder = dirname($destination);
+                if (!is_dir($folder)) {
+                    @mkdir($folder, 0775, true);
+                }
+                @copy($item->getPathname(), $destination);
+            }
+        }
+    }
+
+    private function booksFilePath(): string
+    {
+        return $this->booksPath('books.json');
     }
 
     public function defaultMenuOrder(): int
@@ -579,6 +662,11 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         $book_slug = $this->cleanSlug((string) ($query['book'] ?? ''));
         $chapter_slug = $this->cleanSlug((string) ($query['chapter'] ?? ''));
         $base_url = route($this->bookRouteName(), ['tree' => $tree->name()]);
+
+        if ((string) ($query['asset'] ?? '') === 'image') {
+            return $this->bookImageResponse($request, $tree);
+        }
+
         $can_manage = Auth::isManager($tree);
         $settings = $this->loadSettings();
         $search_query = $this->cleanSearchTerm((string) ($query['search'] ?? ''));
@@ -753,6 +841,118 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         return $this->viewResponse($view, $data);
     }
 
+    private function bookImageResponse(ServerRequestInterface $request, Tree $tree): ResponseInterface
+    {
+        $query = $request->getQueryParams();
+        $path = $this->cleanBookDataImagePath((string) ($query['file'] ?? ''));
+
+        if ($path === null || !$this->canServeBookImage($path, $tree)) {
+            return response('Image not found')->withStatus(404);
+        }
+
+        $file = realpath($this->booksPath($path));
+        $base = realpath($this->booksPath());
+
+        if ($file === false || $base === false || strpos($file, $base . DIRECTORY_SEPARATOR) !== 0 || !is_file($file)) {
+            return response('Image not found')->withStatus(404);
+        }
+
+        $body = (string) file_get_contents($file);
+
+        return response($body)
+            ->withHeader('Content-Type', $this->imageContentType($file))
+            ->withHeader('Content-Length', (string) filesize($file))
+            ->withHeader('Cache-Control', 'private, max-age=3600');
+    }
+
+    private function bookDataImageUrl(string $base_url, string $path): ?string
+    {
+        $path = $this->cleanBookDataImagePath($path);
+        if ($path === null || !is_file($this->booksPath($path))) {
+            return null;
+        }
+
+        return $this->urlWithQuery($base_url, ['asset' => 'image', 'file' => $path]);
+    }
+
+    private function cleanBookDataImagePath(string $path): ?string
+    {
+        $path = trim(str_replace('\\', '/', html_entity_decode($path, ENT_QUOTES, 'UTF-8')));
+        $path = ltrim(urldecode($path), '/');
+
+        if ($path === '' || str_contains($path, '..') || preg_match('/^[a-zA-Z0-9._\-\/ %()]+$/', $path) !== 1) {
+            return null;
+        }
+
+        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        if (!in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
+            return null;
+        }
+
+        return $path;
+    }
+
+    private function canServeBookImage(string $path, Tree $tree): bool
+    {
+        if (Auth::isManager($tree)) {
+            return true;
+        }
+
+        if (preg_match('/^([a-zA-Z0-9._-]+)\/images\//', $path, $matches) === 1) {
+            $book = $this->findBook($this->loadBooks(), $matches[1]);
+
+            return is_array($book) && $this->isBookPublished($book);
+        }
+
+        if (str_starts_with($path, 'shared-images/')) {
+            return $this->sharedImageReferencedByPublishedBook($path);
+        }
+
+        return false;
+    }
+
+    private function sharedImageReferencedByPublishedBook(string $path): bool
+    {
+        foreach ($this->visibleBooks($this->loadBooks(), false, $this->loadSettings()) as $book) {
+            foreach (['cover_image', 'hero_image'] as $field) {
+                if (trim((string) ($book[$field] ?? '')) === $path) {
+                    return true;
+                }
+            }
+
+            $book_slug = $this->cleanSlug((string) ($book['slug'] ?? ''));
+            if ($book_slug === '') {
+                continue;
+            }
+
+            if (!preg_match('/^shared-images\/(pics|page_images)\/(.+)$/', $path, $matches)) {
+                continue;
+            }
+
+            $legacy_ref = '/' . $matches[1] . '/' . $matches[2];
+            foreach (($book['chapters'] ?? []) as $chapter) {
+                $chapter_slug = $this->cleanSlug((string) ($chapter['slug'] ?? ''));
+                $file = $chapter_slug !== '' ? $this->chapterFilePath($book_slug, $chapter_slug) : null;
+                if ($file !== null && is_file($file) && str_contains((string) file_get_contents($file), $legacy_ref)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function imageContentType(string $file): string
+    {
+        return match (strtolower(pathinfo($file, PATHINFO_EXTENSION))) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+            default => 'application/octet-stream',
+        };
+    }
+
     private function handleManage(ServerRequestInterface $request, Tree $tree, string $base_url): ResponseInterface
     {
         if (!Auth::isManager($tree)) {
@@ -846,14 +1046,14 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         foreach ($prepared_books as $index => $book) {
             $slug = (string) ($book['slug'] ?? '');
             $prepared_books[$index]['edit_url'] = $this->urlWithQuery($base_url, ['manage' => '1', 'edit' => $slug]);
-            $prepared_books[$index]['folder_path'] = 'resources/books/' . $slug;
+            $prepared_books[$index]['folder_path'] = 'data/family-books/' . $slug;
             $prepared_books[$index]['published'] = $this->isBookPublished($book);
 
             $chapters = is_array($prepared_books[$index]['chapters'] ?? null) ? $prepared_books[$index]['chapters'] : [];
             foreach ($chapters as $chapter_index => $chapter) {
                 $chapter_slug = (string) ($chapter['slug'] ?? '');
                 $chapters[$chapter_index]['edit_url'] = $this->urlWithQuery($base_url, ['manage' => '1', 'edit' => $slug, 'chapter' => $chapter_slug]);
-                $chapters[$chapter_index]['file_path'] = 'resources/books/' . $slug . '/' . $chapter_slug . '.html';
+                $chapters[$chapter_index]['file_path'] = 'data/family-books/' . $slug . '/' . $chapter_slug . '.html';
                 $note = $this->chapterNoteFor($chapter_notes, $slug, $chapter_slug);
                 $chapters[$chapter_index]['research_status'] = (string) ($note['status'] ?? '');
                 $chapters[$chapter_index]['research_status_label'] = $this->chapterStatusLabel((string) ($note['status'] ?? ''));
@@ -881,13 +1081,13 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         $edit_chapter_backups = [];
         $selected_backup = null;
         $edit_chapter_note = $this->defaultChapterNote();
-        $edit_book_images = $edit_book !== null ? $this->bookImages($edit_slug) : [];
+        $edit_book_images = $edit_book !== null ? $this->bookImages($edit_slug, $base_url) : [];
 
         if ($edit_book !== null && $edit_chapter_slug !== '') {
             $edit_chapter = $this->findChapter(is_array($edit_book['chapters'] ?? null) ? $edit_book['chapters'] : [], $edit_chapter_slug);
             if ($edit_chapter !== null) {
                 $edit_chapter_content = $this->chapterHtmlForEditor($edit_slug, $this->loadRawChapterHtml($edit_slug, $edit_chapter_slug), $tree);
-                $edit_chapter_file = $this->resourcesFolder() . 'books/' . $edit_slug . '/' . $edit_chapter_slug . '.html';
+                $edit_chapter_file = $this->booksPath($edit_slug . '/' . $edit_chapter_slug . '.html');
                 $edit_chapter_writable = $this->isChapterFileWritable($edit_slug, $edit_chapter_slug);
                 $edit_chapter_backups = $this->chapterBackups($edit_slug, $edit_chapter_slug);
                 $edit_chapter_note = $this->chapterNoteFor($chapter_notes, $edit_slug, $edit_chapter_slug);
@@ -896,7 +1096,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             }
         }
 
-        $books_writable = is_writable($this->resourcesFolder() . 'books') && is_writable($this->resourcesFolder() . 'books/books.json');
+        $books_writable = is_writable($this->booksPath()) && is_writable($this->booksFilePath());
         $health_report = $this->healthCheck($books);
         $stable_release_summary = $this->stableReleaseSummary($books, $health_report, $books_writable);
 
@@ -930,8 +1130,8 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             'manage_url'  => $this->urlWithQuery($base_url, ['manage' => '1']),
             'messages'    => $messages,
             'errors'      => $errors,
-            'books_file'  => $this->resourcesFolder() . 'books/books.json',
-            'books_root'  => $this->resourcesFolder() . 'books/',
+            'books_file'  => $this->booksFilePath(),
+            'books_root'  => $this->booksPath() . DIRECTORY_SEPARATOR,
             'is_writable' => $books_writable,
         ], $tree);
     }
@@ -964,7 +1164,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             } elseif ($this->saveBooks($books)) {
                 $messages[] = 'Book details saved.';
             } else {
-                $errors[] = 'The book details could not be saved. Check file permissions on resources/books/books.json.';
+                $errors[] = 'The book details could not be saved. Check file permissions on data/family-books/books.json.';
             }
         } elseif ($action === 'create-book') {
             [$book, $create_errors] = $this->bookFromCreateForm($body, $books);
@@ -972,7 +1172,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
             if ($errors === []) {
                 $books[] = $book;
-                $folder = $this->resourcesFolder() . 'books/' . (string) $book['slug'];
+                $folder = $this->booksPath((string) $book['slug']);
                 $chapter_file = $folder . '/01-introduction.html';
 
                 if (!is_dir($folder) && !mkdir($folder, 0775, true)) {
@@ -1098,7 +1298,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
     private function chapterNotesFilePath(): string
     {
-        return $this->resourcesFolder() . 'books/chapter-notes.json';
+        return $this->booksPath('chapter-notes.json');
     }
 
     /**
@@ -1399,7 +1599,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         ];
 
         if (!$this->saveChapterNotes($notes)) {
-            return [[], ['The chapter note could not be saved. Check write permissions on resources/books/chapter-notes.json.']];
+            return [[], ['The chapter note could not be saved. Check write permissions on data/family-books/chapter-notes.json.']];
         }
 
         return [$standalone ? ['Chapter research status saved.'] : ['Chapter research status saved.'], []];
@@ -1407,7 +1607,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
     private function backupRootPath(): string
     {
-        return $this->resourcesFolder() . 'books/_chapter-backups';
+        return $this->booksPath('_chapter-backups');
     }
 
     private function chapterBackupFolder(string $book_slug, string $chapter_slug, bool $create = false): ?string
@@ -1632,7 +1832,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
     private function deletedChapterRootPath(): string
     {
-        return $this->resourcesFolder() . 'books/_deleted-chapters';
+        return $this->booksPath('_deleted-chapters');
     }
 
     /**
@@ -1703,7 +1903,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             'book_title' => (string) ($books[$book_index]['title'] ?? $book_slug),
             'chapter_slug' => $chapter_slug,
             'chapter_title' => $chapter_title,
-            'original_file' => 'resources/books/' . $book_slug . '/' . $chapter_slug . '.html',
+            'original_file' => 'data/family-books/' . $book_slug . '/' . $chapter_slug . '.html',
             'archived_html' => $moved_current_file ? basename($archive_html) : '',
             'research_note' => $archived_note,
         ];
@@ -1734,7 +1934,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             @rename($old_bak, $archive_folder . DIRECTORY_SEPARATOR . $timestamp . '-' . $chapter_slug . '.previous.bak.html');
         }
 
-        $relative_archive = 'resources/books/_deleted-chapters/' . $book_slug . '/' . $chapter_slug . '/';
+        $relative_archive = 'data/family-books/_deleted-chapters/' . $book_slug . '/' . $chapter_slug . '/';
         $messages[] = 'Chapter “' . $chapter_title . '” deleted. Its content was preserved in ' . $relative_archive;
         if (!$moved_current_file) {
             $messages[] = 'The chapter HTML file was already missing, so only the book entry and research note were removed.';
@@ -1798,7 +1998,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             return [$messages, ['Only JPG, PNG, GIF and WEBP images can be uploaded.']];
         }
 
-        $folder = $this->resourcesFolder() . 'books/' . $book_slug . '/images';
+        $folder = $this->booksPath($book_slug . '/images');
         if (!is_dir($folder) && !mkdir($folder, 0775, true)) {
             return [$messages, ['The image folder could not be created. Check folder permissions.']];
         }
@@ -1878,7 +2078,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     /**
      * @return array<int,array<string,string>>
      */
-    private function bookImages(string $book_slug): array
+    private function bookImages(string $book_slug, string $base_url): array
     {
         $book_slug = $this->cleanSlug($book_slug);
         if ($book_slug === '') {
@@ -1899,7 +2099,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         };
 
         // Images uploaded directly into this book's own images folder.
-        $root = realpath($this->resourcesFolder() . 'books/' . $book_slug . '/images');
+        $root = realpath($this->booksPath($book_slug . '/images'));
         if ($root !== false && is_dir($root)) {
             $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
 
@@ -1918,7 +2118,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                     continue;
                 }
 
-                $asset_path = 'books/' . $book_slug . '/images/' . $relative;
+                $asset_path = $book_slug . '/images/' . $relative;
                 $add_image([
                     'key' => 'book:' . $relative,
                     'filename' => basename($relative),
@@ -1926,7 +2126,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                     'label' => $relative,
                     'chapter_src' => 'images/' . $relative,
                     'book_path' => $book_slug . '/images/' . $relative,
-                    'url' => $this->assetUrl($asset_path),
+                    'url' => $this->bookDataImageUrl($base_url, $asset_path) ?? '',
                     'source' => 'Book images',
                 ]);
             }
@@ -1944,7 +2144,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 if (preg_match('/^shared-images\/(pics|page_images)\/(.+)$/i', $path, $matches) === 1) {
                     $folder = $matches[1];
                     $file = rawurldecode($matches[2]);
-                    $url = $this->legacyImageUrl($folder, $file);
+                    $url = $this->legacyImageUrl($base_url, $folder, $file);
                     if ($url !== null) {
                         $add_image([
                             'key' => 'shared:' . $folder . '/' . $file,
@@ -1966,7 +2166,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                     continue;
                 }
 
-                $file = $this->resourcesFolder() . 'books/' . $book_slug . '/' . $slug . '.html';
+                $file = $this->booksPath($book_slug . '/' . $slug . '.html');
                 if (is_file($file)) {
                     $chapter_files[] = $file;
                 }
@@ -1980,7 +2180,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 foreach ($matches as $match) {
                     $folder = $match[2];
                     $file = rawurldecode(html_entity_decode($match[3], ENT_QUOTES, 'UTF-8'));
-                    $url = $this->legacyImageUrl($folder, $file);
+                    $url = $this->legacyImageUrl($base_url, $folder, $file);
                     if ($url === null) {
                         continue;
                     }
@@ -2074,7 +2274,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             }
         }
 
-        $folder = $this->resourcesFolder() . 'books/' . $slug;
+        $folder = $this->booksPath($slug);
         if (is_dir($folder)) {
             $errors[] = 'A folder already exists for that slug.';
         }
@@ -2108,7 +2308,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
      */
     private function saveBooks(array $books): bool
     {
-        $file = $this->resourcesFolder() . 'books/books.json';
+        $file = $this->booksFilePath();
         $data = [
             'books' => array_values($books),
         ];
@@ -2129,12 +2329,12 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
     private function settingsFilePath(): string
     {
-        return $this->resourcesFolder() . 'books/settings.json';
+        return $this->booksPath('settings.json');
     }
 
     private function maintenanceReportFilePath(): string
     {
-        return $this->resourcesFolder() . 'books/book-health-report.json';
+        return $this->booksPath('book-health-report.json');
     }
 
     /**
@@ -2247,7 +2447,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         }
 
         if (file_put_contents($file, $json . PHP_EOL) === false) {
-            return [[], ['Settings could not be saved. Check write permissions on resources/books/settings.json.']];
+            return [[], ['Settings could not be saved. Check write permissions on data/family-books/settings.json.']];
         }
 
         return [['Family Books settings saved.'], []];
@@ -2270,7 +2470,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         }
 
         if (file_put_contents($file, $json . PHP_EOL) === false) {
-            return [[], ['The health report could not be written. Check permissions in resources/books/.']];
+            return [[], ['The health report could not be written. Check permissions in data/family-books/.']];
         }
 
         return [['Book health report rebuilt.'], []];
@@ -2459,9 +2659,9 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                     }
                     $local = rawurldecode($ref);
                     if (str_starts_with($local, 'images/')) {
-                        $file = $this->resourcesFolder() . 'books/' . $book_slug . '/' . $local;
+                        $file = $this->booksPath($book_slug . '/' . $local);
                     } elseif (str_starts_with($local, $book_slug . '/images/')) {
-                        $file = $this->resourcesFolder() . 'books/' . $local;
+                        $file = $this->booksPath($local);
                     } else {
                         continue;
                     }
@@ -2895,7 +3095,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
      */
     private function familyIndex(): array
     {
-        $file = $this->resourcesFolder() . 'books/family-index.php';
+        $file = $this->booksPath('family-index.php');
 
         if (!is_file($file)) {
             return [];
@@ -2921,7 +3121,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
      */
     private function sourceIndex(): array
     {
-        $file = $this->resourcesFolder() . 'books/source-index.php';
+        $file = $this->booksPath('source-index.php');
 
         if (!is_file($file)) {
             return [];
@@ -2947,7 +3147,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
      */
     private function personIndex(): array
     {
-        $file = $this->resourcesFolder() . 'books/person-index.php';
+        $file = $this->booksPath('person-index.php');
 
         if (!is_file($file)) {
             return [];
@@ -2973,7 +3173,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
      */
     private function personMediaIndex(): array
     {
-        $file = $this->resourcesFolder() . 'books/person-media-index.php';
+        $file = $this->booksPath('person-media-index.php');
 
         if (!is_file($file)) {
             return [];
@@ -3000,7 +3200,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
      */
     private function mediaFactIndex(): array
     {
-        $file = $this->resourcesFolder() . 'books/media-fact-index.php';
+        $file = $this->booksPath('media-fact-index.php');
 
         if (!is_file($file)) {
             return [];
@@ -3056,7 +3256,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
      */
     private function loadBooks(): array
     {
-        $file = $this->resourcesFolder() . 'books/books.json';
+        $file = $this->booksFilePath();
 
         if (!is_file($file)) {
             return [];
@@ -3239,15 +3439,15 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             $books[$index]['reading_minutes'] = $book_reading_minutes;
             $books[$index]['reading_label'] = $book_reading_minutes > 0 ? $book_reading_minutes . ' min read' : '';
             $books[$index]['first_chapter_url'] = isset($chapters[0]['slug']) ? $this->bookUrl($base_url, $book_slug, (string) $chapters[0]['slug']) : null;
-            $books[$index]['cover_image_url'] = $this->bookAssetUrl((string) ($book['cover_image'] ?? ''));
-            $books[$index]['hero_image_url'] = $this->bookAssetUrl((string) ($book['hero_image'] ?? ($book['cover_image'] ?? '')));
+            $books[$index]['cover_image_url'] = $this->bookAssetUrl($base_url, (string) ($book['cover_image'] ?? ''));
+            $books[$index]['hero_image_url'] = $this->bookAssetUrl($base_url, (string) ($book['hero_image'] ?? ($book['cover_image'] ?? '')));
             $books[$index]['published'] = $this->isBookPublished($book);
         }
 
         return $books;
     }
 
-    private function bookAssetUrl(string $path): ?string
+    private function bookAssetUrl(string $base_url, string $path): ?string
     {
         $path = trim($path);
 
@@ -3265,13 +3465,13 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             return null;
         }
 
-        $file = $this->resourcesFolder() . 'books/' . $path;
+        $file = $this->booksPath($path);
 
         if (!is_file($file)) {
             return null;
         }
 
-        return $this->assetUrl('books/' . $path);
+        return $this->bookDataImageUrl($base_url, $path);
     }
 
     /**
@@ -3420,7 +3620,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         $html = $this->renderImageShortcodesForEditor($html, $book_slug, $tree);
         $html = $this->renderRecordShortcodesForEditor($html);
 
-        return preg_replace_callback('/\b(src|href)=(["\'])(images\/([^"\']+))\2/i', function (array $matches) use ($book_slug): string {
+        return preg_replace_callback('/\b(src|href)=(["\'])(images\/([^"\']+))\2/i', function (array $matches) use ($book_slug, $tree): string {
             $attribute = $matches[1];
             $quote = $matches[2];
             $path = str_replace('\\', '/', rawurldecode($matches[3]));
@@ -3430,12 +3630,12 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 return $matches[0];
             }
 
-            $full_path = $this->resourcesFolder() . 'books/' . $book_slug . '/images/' . $file;
+            $full_path = $this->booksPath($book_slug . '/images/' . $file);
             if (!is_file($full_path)) {
                 return $matches[0];
             }
 
-            return $attribute . '=' . $quote . $this->assetUrl('books/' . $book_slug . '/images/' . $file) . $quote;
+            return $attribute . '=' . $quote . ($this->bookDataImageUrl(route($this->bookRouteName(), ['tree' => $tree->name()]), $book_slug . '/images/' . $file) ?? $matches[3]) . $quote;
         }, $html) ?? $html;
     }
 
@@ -3452,10 +3652,21 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             $attribute = $matches[1];
             $quote = $matches[2];
             $url = html_entity_decode($matches[3], ENT_QUOTES, 'UTF-8');
-            $decoded = rawurldecode($url);
+            $decoded = urldecode($url);
             $decoded = str_replace('\\', '/', $decoded);
-            $marker = 'books/' . $book_slug . '/images/';
-            $position = strpos($decoded, $marker);
+            $markers = [
+                'books/' . $book_slug . '/images/',
+                'file=' . $book_slug . '/images/',
+            ];
+            $position = false;
+            $marker = '';
+            foreach ($markers as $candidate) {
+                $position = strpos($decoded, $candidate);
+                if ($position !== false) {
+                    $marker = $candidate;
+                    break;
+                }
+            }
 
             if ($position === false) {
                 return $matches[0];
@@ -3469,7 +3680,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 return $matches[0];
             }
 
-            $full_path = $this->resourcesFolder() . 'books/' . $book_slug . '/images/' . $file;
+            $full_path = $this->booksPath($book_slug . '/images/' . $file);
             if (!is_file($full_path)) {
                 return $matches[0];
             }
@@ -3502,8 +3713,8 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             return null;
         }
 
-        $books_root = realpath($this->resourcesFolder() . 'books');
-        $book_folder = realpath($this->resourcesFolder() . 'books/' . $book_slug);
+        $books_root = realpath($this->booksPath());
+        $book_folder = realpath($this->booksPath($book_slug));
 
         if ($books_root === false || $book_folder === false || strpos($book_folder, $books_root . DIRECTORY_SEPARATOR) !== 0) {
             return null;
@@ -3528,8 +3739,8 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
     private function loadChapterHtml(string $book_slug, string $chapter_slug, Tree $tree): string
     {
-        $base = realpath($this->resourcesFolder() . 'books');
-        $file = realpath($this->resourcesFolder() . 'books/' . $book_slug . '/' . $chapter_slug . '.html');
+        $base = realpath($this->booksPath());
+        $file = realpath($this->booksPath($book_slug) . '/' . $chapter_slug . '.html');
 
         if ($base === false || $file === false || strpos($file, $base . DIRECTORY_SEPARATOR) !== 0 || !is_file($file)) {
             return '<p>' . htmlspecialchars(I18N::translate('This chapter file could not be found.'), ENT_QUOTES, 'UTF-8') . '</p>';
@@ -3537,7 +3748,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
         $html = (string) file_get_contents($file);
 
-        $html = preg_replace_callback('/(src|href)=(["\'])images\/([^"\']+)\2/i', function (array $matches) use ($book_slug): string {
+        $html = preg_replace_callback('/(src|href)=(["\'])images\/([^"\']+)\2/i', function (array $matches) use ($book_slug, $tree): string {
             $attribute = $matches[1];
             $quote = $matches[2];
             $file = str_replace('\\', '/', rawurldecode($matches[3]));
@@ -3546,16 +3757,16 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 return $matches[0];
             }
 
-            $path = $this->resourcesFolder() . 'books/' . $book_slug . '/images/' . $file;
+            $path = $this->booksPath($book_slug . '/images/' . $file);
             if (!is_file($path)) {
                 return $matches[0];
             }
 
-            return $attribute . '=' . $quote . $this->assetUrl('books/' . $book_slug . '/images/' . $file) . $quote;
+            return $attribute . '=' . $quote . ($this->bookDataImageUrl(route($this->bookRouteName(), ['tree' => $tree->name()]), $book_slug . '/images/' . $file) ?? $matches[3]) . $quote;
         }, $html) ?? $html;
 
 
-        $html = $this->rewriteLegacyImagePaths($html);
+        $html = $this->rewriteLegacyImagePaths($html, route($this->bookRouteName(), ['tree' => $tree->name()]));
         $html = $this->renderImageShortcodes($html, $book_slug, $tree);
 
         return $this->linkIndividualShortcodes($html, $tree);
@@ -3566,16 +3777,16 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
      *
      * The imported book pages used paths such as /pics/example.jpg and
      * /page_images/example.jpg. These folders are now bundled inside the
-     * module under resources/books/shared-images/.
+     * protected data folder under data/family-books/shared-images/.
      */
-    private function rewriteLegacyImagePaths(string $html): string
+    private function rewriteLegacyImagePaths(string $html, string $base_url): string
     {
-        $html = preg_replace_callback('/\b(src|href)=(["\'])(\/?(pics|page_images)\/([^"\']+))\2/i', function (array $matches): string {
+        $html = preg_replace_callback('/\b(src|href)=(["\'])(\/?(pics|page_images)\/([^"\']+))\2/i', function (array $matches) use ($base_url): string {
             $attribute = $matches[1];
             $quote = $matches[2];
             $folder = $matches[4];
             $file = rawurldecode($matches[5]);
-            $url = $this->legacyImageUrl($folder, $file);
+            $url = $this->legacyImageUrl($base_url, $folder, $file);
 
             if ($url === null) {
                 return $matches[0];
@@ -3589,7 +3800,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             // Example: 'M123' => ['pics', 'example.jpg'],
         ];
 
-        $html = preg_replace_callback('/\b(src|href)=(["\'])mediafirewall\.php\?mid=(M[0-9]+)\2/i', function (array $matches) use ($media_map): string {
+        $html = preg_replace_callback('/\b(src|href)=(["\'])mediafirewall\.php\?mid=(M[0-9]+)\2/i', function (array $matches) use ($media_map, $base_url): string {
             $attribute = $matches[1];
             $quote = $matches[2];
             $xref = strtoupper($matches[3]);
@@ -3599,7 +3810,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             }
 
             [$folder, $file] = $media_map[$xref];
-            $url = $this->legacyImageUrl($folder, $file);
+            $url = $this->legacyImageUrl($base_url, $folder, $file);
 
             if ($url === null) {
                 return $matches[0];
@@ -3611,7 +3822,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         return $html;
     }
 
-    private function legacyImageUrl(string $folder, string $file): ?string
+    private function legacyImageUrl(string $base_url, string $folder, string $file): ?string
     {
         $folder = trim($folder, '/');
         $file = str_replace('\\', '/', $file);
@@ -3620,13 +3831,13 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             return null;
         }
 
-        $path = $this->resourcesFolder() . 'books/shared-images/' . $folder . '/' . $file;
+        $path = $this->booksPath('shared-images/' . $folder . '/' . $file);
 
         if (!is_file($path)) {
             return null;
         }
 
-        return $this->assetUrl('books/shared-images/' . $folder . '/' . $file);
+        return $this->bookDataImageUrl($base_url, 'shared-images/' . $folder . '/' . $file);
     }
 
     /**
@@ -3695,7 +3906,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             $src = null;
 
             if ($kind === 'book-image') {
-                $src = $this->bookImageShortcodeUrl($book_slug, $target);
+                $src = $this->bookImageShortcodeUrl($tree, $book_slug, $target);
             } elseif ($kind === 'media') {
                 $xref = strtoupper($target);
                 if (preg_match('/^M[A-Za-z0-9:_-]+$/', $xref) === 1) {
@@ -3848,7 +4059,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             $src = null;
 
             if ($kind === 'book-image') {
-                $src = $this->bookImageShortcodeUrl($book_slug, $target);
+                $src = $this->bookImageShortcodeUrl($tree, $book_slug, $target);
             } elseif ($kind === 'media') {
                 $xref = strtoupper($target);
                 if (preg_match('/^M[A-Za-z0-9:_-]+$/', $xref) === 1) {
@@ -3868,7 +4079,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         }, $html) ?? $html;
     }
 
-    private function bookImageShortcodeUrl(string $book_slug, string $path): ?string
+    private function bookImageShortcodeUrl(Tree $tree, string $book_slug, string $path): ?string
     {
         $path = trim(str_replace('\\', '/', rawurldecode($path)));
         $path = ltrim($path, '/');
@@ -3881,12 +4092,12 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             return null;
         }
 
-        $full_path = $this->resourcesFolder() . 'books/' . $book_slug . '/images/' . $path;
+        $full_path = $this->booksPath($book_slug . '/images/' . $path);
         if (!is_file($full_path)) {
             return null;
         }
 
-        return $this->assetUrl('books/' . $book_slug . '/images/' . $path);
+        return $this->bookDataImageUrl(route($this->bookRouteName(), ['tree' => $tree->name()]), $book_slug . '/images/' . $path);
     }
 
     private function imageFigureHtml(string $src, string $caption, string $layout): string
