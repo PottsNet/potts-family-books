@@ -38,7 +38,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     use ModuleTabTrait;
 
     private const ROUTE_URL = '/tree/{tree}/family-books';
-    private const VERSION = '1.0.3-beta.8';
+    private const VERSION = '1.0.3';
     private const BOOK_DATA_DIR = 'family-books';
     private const MAX_IMAGE_UPLOAD_BYTES = 8388608; // 8 MB
 
@@ -60,6 +60,11 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     public function customModuleVersion(): string
     {
         return self::VERSION;
+    }
+
+    public function customModuleLatestVersion(): string
+    {
+        return $this->customModuleVersion();
     }
 
     public function customModuleLatestVersionUrl(): string
@@ -682,7 +687,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             }
         }
 
-        $manager_actions = ['update-book', 'create-book', 'update-chapter', 'restore-chapter', 'update-chapter-note', 'create-chapter', 'delete-chapter', 'upload-image', 'update-settings', 'rebuild-maintenance'];
+        $manager_actions = ['update-book', 'create-book', 'update-chapter', 'restore-chapter', 'update-chapter-note', 'create-chapter', 'move-chapter', 'delete-chapter', 'upload-image', 'update-settings', 'rebuild-maintenance'];
         if ((string) ($query['manage'] ?? '') !== '' || in_array($posted_action, $manager_actions, true)) {
             return $this->handleManage($request, $tree, $base_url);
         }
@@ -1023,9 +1028,8 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 $query['chapter'] = $this->cleanSlug((string) ($body['chapter_slug'] ?? ''));
             }
 
-            // A deleted chapter no longer has an edit page. Return to the
-            // selected book's chapter list after a successful deletion.
-            if ($errors === [] && $posted_action === 'delete-chapter') {
+            // Chapter list actions should return to the selected book's chapter list.
+            if ($errors === [] && in_array($posted_action, ['create-chapter', 'move-chapter', 'delete-chapter'], true)) {
                 $query['manage'] = '1';
                 $query['edit'] = $this->cleanSlug((string) ($body['book_slug'] ?? ''));
                 unset($query['chapter'], $query['backup']);
@@ -1200,6 +1204,8 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             [$messages, $errors] = $this->saveChapterNoteAction($body);
         } elseif ($action === 'create-chapter') {
             [$messages, $errors] = $this->saveChapterCreate($body, $books);
+        } elseif ($action === 'move-chapter') {
+            [$messages, $errors] = $this->saveChapterMove($body, $books);
         } elseif ($action === 'delete-chapter') {
             [$messages, $errors] = $this->saveChapterDelete($body, $books);
         } elseif ($action === 'upload-image') {
@@ -1809,17 +1815,55 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             return [$messages, ['A chapter HTML file with that slug already exists.']];
         }
 
+        $position = (string) ($body['new_chapter_position'] ?? 'end');
+        $insert_at_start = $position === 'start';
+        $insert_after_slug = '';
+
+        if (str_starts_with($position, 'after:')) {
+            $insert_after_slug = $this->cleanSlug(substr($position, 6));
+            if ($insert_after_slug === '') {
+                $errors[] = 'The selected chapter position was not valid.';
+            } elseif ($book_index !== null && $this->findChapterIndex($chapters, $insert_after_slug) === null) {
+                $errors[] = 'The selected chapter position could not be found.';
+            }
+        } elseif (!in_array($position, ['end', 'start'], true)) {
+            $errors[] = 'The selected chapter position was not valid.';
+        }
+
+        if ($errors !== []) {
+            return [$messages, $errors];
+        }
+
         $starter = '<p>Start writing this chapter here.</p>' . PHP_EOL . PHP_EOL . '<p>You can link people using shortcodes such as [[I1|Example person]].</p>' . PHP_EOL;
         if (file_put_contents($path, $starter) === false) {
             $errors[] = 'The new chapter file could not be created. Check folder permissions.';
         }
 
-        $books[$book_index]['chapters'][] = [
+        if ($errors !== []) {
+            return [$messages, $errors];
+        }
+
+        $new_chapter = [
             'slug' => $slug,
             'title' => $title,
         ];
 
+        if ($insert_at_start) {
+            array_splice($chapters, 0, 0, [$new_chapter]);
+        } elseif ($insert_after_slug !== '') {
+            $insert_after_index = $this->findChapterIndex($chapters, $insert_after_slug);
+            if ($insert_after_index === null) {
+                return [$messages, ['The selected chapter position could not be found.']];
+            }
+            array_splice($chapters, $insert_after_index + 1, 0, [$new_chapter]);
+        } else {
+            $chapters[] = $new_chapter;
+        }
+
+        $books[$book_index]['chapters'] = array_values($chapters);
+
         if (!$this->saveBooks($books)) {
+            @unlink($path);
             $errors[] = 'The new chapter could not be added to books.json. Check file permissions.';
         }
 
@@ -1828,6 +1872,53 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         }
 
         return [$messages, $errors];
+    }
+
+    /**
+     * @param array<string,mixed> $body
+     * @param array<int,array<string,mixed>> $books
+     * @return array{0:array<int,string>,1:array<int,string>}
+     */
+    private function saveChapterMove(array $body, array $books): array
+    {
+        $book_slug = $this->cleanSlug((string) ($body['book_slug'] ?? ''));
+        $chapter_slug = $this->cleanSlug((string) ($body['chapter_slug'] ?? ''));
+        $direction = (string) ($body['direction'] ?? '');
+
+        if ($book_slug === '' || $chapter_slug === '') {
+            return [[], ['The selected chapter could not be identified.']];
+        }
+
+        if (!in_array($direction, ['up', 'down'], true)) {
+            return [[], ['The chapter move direction was not valid.']];
+        }
+
+        $book_index = $this->findBookIndex($books, $book_slug);
+        if ($book_index === null) {
+            return [[], ['The selected book could not be found.']];
+        }
+
+        $chapters = is_array($books[$book_index]['chapters'] ?? null) ? array_values($books[$book_index]['chapters']) : [];
+        $chapter_index = $this->findChapterIndex($chapters, $chapter_slug);
+        if ($chapter_index === null) {
+            return [[], ['The selected chapter could not be found in books.json.']];
+        }
+
+        $target_index = $direction === 'up' ? $chapter_index - 1 : $chapter_index + 1;
+        if ($target_index < 0 || $target_index >= count($chapters)) {
+            return [[], ['The selected chapter is already in that position.']];
+        }
+
+        $moving_chapter = $chapters[$chapter_index];
+        $chapters[$chapter_index] = $chapters[$target_index];
+        $chapters[$target_index] = $moving_chapter;
+        $books[$book_index]['chapters'] = array_values($chapters);
+
+        if (!$this->saveBooks($books)) {
+            return [[], ['The chapter order could not be saved. Check file permissions on data/family-books/books.json.']];
+        }
+
+        return [['Chapter order updated.'], []];
     }
 
     private function deletedChapterRootPath(): string

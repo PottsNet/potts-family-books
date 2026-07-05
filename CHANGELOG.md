@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.3 - 2026-07-05
+
+Stable release of Potts Family Book.
+
+- Promoted the tested `1.0.3-beta.9` build to a regular stable release.
+- Keeps editable book content in `data/family-books/` so module updates do not overwrite user-created books.
+- Includes chapter ordering controls so managers can move chapters up or down within a book.
+- Includes chapter position selection when creating a new chapter, including adding at the beginning, at the end, or after an existing chapter.
+- Includes Custom Module Manager update-service support through `latest-version.txt`.
+- Public package includes only sample book data, not private family book content.
+
+## 1.0.3-beta.9 - 2026-07-05
+
+- Added chapter ordering controls so managers can move chapters up or down within a book.
+- Added chapter position selection when creating a new chapter, including adding at the beginning, at the end, or after an existing chapter.
+- Kept chapter order in `books.json` by preserving the chapter array order, so existing books continue to work without migration.
+
 ## 1.0.3-beta.8 - 2026-07-04
 
 - Fixed an infinite recursion bug in `settingsFilePath()` introduced during the protected data-folder migration.

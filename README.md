@@ -6,9 +6,9 @@ The module is designed for digitised family booklets, migration stories, ancesto
 
 ## Version
 
-`1.0.3-beta.8`
+`1.0.3`
 
-This is a public beta package prepared for GitHub. It removes private bundled family books, includes one small demonstration book using the English royal family as sample content and moves editable book content into the protected webtrees data folder so module updates do not overwrite created books.
+This is the first regular stable release prepared for GitHub and Custom Module Manager. It removes private bundled family books, includes one small demonstration book using the English royal family as sample content, stores editable book content in the protected webtrees data folder so module updates do not overwrite created books and includes chapter ordering/insertion tools.
 
 ## Features
 
@@ -16,6 +16,7 @@ This is a public beta package prepared for GitHub. It removes private bundled fa
 - Displays books with cover pages, hero images, tags, metadata and chapter contents.
 - Supports chapter-based HTML pages.
 - Provides manager-only book and chapter editing.
+- Lets managers move chapters up/down and insert new chapters at the beginning, at the end, or after an existing chapter.
 - Includes per-book image upload and image insertion tools.
 - Supports person, family, source and media shortcodes.
 - Adds optional individual-page mentions through a **Family books** tab.
@@ -117,12 +118,20 @@ before replacing the module folder with this version. This is especially importa
 2. Select **Create a new book**, or open **Manage books** and use the **Create new book** section.
 3. Enter a title, optional slug, author/compiler, year, description and tags.
 4. Click **Manage** beside the new book.
-5. Add or rename chapters.
+5. Add, rename, reorder or insert chapters where they belong in the book.
 6. Upload book images and insert them into chapters from the chapter editor.
 7. Set chapter research status to **Published** when ready.
 8. Mark the book as **Published** when visitors should see it.
 
 Managers can see draft and unpublished content. Public visitors only see published books and chapters.
+
+## Chapter order
+
+Managers can reorder chapters from the selected book management page. Use **Move up** and **Move down** beside each chapter to change the reading order.
+
+When adding a new chapter, choose whether it should be added at the end, at the beginning, or after an existing chapter. This makes it possible to insert a new chapter between two chapters without editing `books.json` manually.
+
+Chapter order is stored using the existing `chapters` array order in `data/family-books/books.json`, so existing books do not need a migration.
 
 ## Images and photos
 
@@ -208,4 +217,4 @@ GPL-3.0-or-later.
 
 ## Upgrading
 
-From `1.0.3-beta.8`, created books are stored in `data/family-books/` rather than inside the module folder. Back up `data/family-books/` with the rest of your webtrees data. If you are upgrading from an older beta, copy `modules_v4/potts-family-books/resources/books/` to `data/family-books/` before replacing the module folder.
+From `1.0.3-beta.8` onwards, created books are stored in `data/family-books/` rather than inside the module folder. Back up `data/family-books/` with the rest of your webtrees data. If you are upgrading from an older beta, copy `modules_v4/potts-family-books/resources/books/` to `data/family-books/` before replacing the module folder.
