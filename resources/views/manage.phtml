@@ -1808,7 +1808,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
     function insertRecordLink(xref, label) {
         xref = String(xref || '').trim().toUpperCase();
         label = shortcodePart(label || xref);
-        if (!/^([IFS])[0-9]+$/.test(xref)) {
+        if (!/^([IFS])[A-Za-z0-9_.:-]+$/.test(xref)) {
             insertHtml(recordShortcode(xref, label));
             return;
         }

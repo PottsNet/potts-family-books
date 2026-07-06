@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace JasonPotts\WebtreesModules\FamilyBooks;
 
 use Fisharebest\Webtrees\Auth;
+use Fisharebest\Webtrees\DB;
 use Fisharebest\Webtrees\FlashMessages;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Individual;
@@ -38,7 +39,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     use ModuleTabTrait;
 
     private const ROUTE_URL = '/tree/{tree}/family-books';
-    private const VERSION = '1.0.3';
+    private const VERSION = '1.0.4';
     private const BOOK_DATA_DIR = 'family-books';
     private const MAX_IMAGE_UPLOAD_BYTES = 8388608; // 8 MB
 
@@ -1119,9 +1120,9 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             'chapter_notes_file' => $this->chapterNotesFilePath(),
             'research_dashboard' => $research_dashboard,
             'edit_book_images' => $edit_book_images,
-            'person_index' => $edit_chapter !== null ? $this->personIndex() : [],
-            'family_index' => $edit_chapter !== null ? $this->familyIndex() : [],
-            'source_index' => $edit_chapter !== null ? $this->sourceIndex() : [],
+            'person_index' => $edit_chapter !== null ? $this->personIndex($tree) : [],
+            'family_index' => $edit_chapter !== null ? $this->familyIndex($tree) : [],
+            'source_index' => $edit_chapter !== null ? $this->sourceIndex($tree) : [],
             'person_media_index' => $edit_chapter !== null ? $this->personMediaIndex() : [],
             'media_fact_index' => $edit_chapter !== null ? $this->mediaFactIndex() : [],
             'media_download_url_template' => $edit_chapter !== null ? $this->mediaDownloadUrl($tree, '__XREF__') : '',
@@ -2983,7 +2984,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     private function individualBookMentions(Tree $tree, string $xref): array
     {
         $xref = strtoupper(trim($xref));
-        if (preg_match('/^I[A-Za-z0-9:_-]+$/', $xref) !== 1) {
+        if (preg_match('/^I[A-Za-z0-9_.:-]+$/', $xref) !== 1) {
             return [];
         }
 
@@ -2994,7 +2995,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         $base_url = route($this->bookRouteName(), ['tree' => $tree->name()]);
         $books = $this->visibleBooks($this->loadBooks(), Auth::isManager($tree), $this->loadSettings());
         $person_name = $xref;
-        foreach ($this->personIndex() as $person) {
+        foreach ($this->personIndex($tree) as $person) {
             if (strtoupper((string) ($person['xref'] ?? '')) === $xref) {
                 $person_name = (string) ($person['name'] ?? $xref);
                 break;
@@ -3019,7 +3020,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 $count = 0;
                 $first_label = $person_name;
 
-                if (preg_match_all('/\[\[(I[0-9A-Za-z:_-]+)(?:\|([^\]]+))?\]\]/i', $html, $matches, PREG_SET_ORDER) !== false) {
+                if (preg_match_all('/\[\[(I[0-9A-Za-z_.:-]+)(?:\|([^\]]+))?\]\]/i', $html, $matches, PREG_SET_ORDER) !== false) {
                     foreach ($matches as $match) {
                         if (strtoupper((string) $match[1]) !== $xref) {
                             continue;
@@ -3027,9 +3028,9 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
                         $count++;
                         if ($count === 1 && isset($match[2])) {
-                            $label = $this->cleanText(html_entity_decode(strip_tags((string) $match[2]), ENT_QUOTES, 'UTF-8'));
-                            if ($label !== '') {
-                                $first_label = $label;
+                            [$display_label] = $this->recordShortcodeTextParts((string) $match[2]);
+                            if ($display_label !== '') {
+                                $first_label = $display_label;
                             }
                         }
                     }
@@ -3078,7 +3079,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         }
 
         $person_names = [];
-        foreach ($this->personIndex() as $person) {
+        foreach ($this->personIndex($tree) as $person) {
             $person_names[strtoupper((string) ($person['xref'] ?? ''))] = (string) ($person['name'] ?? '');
         }
 
@@ -3092,10 +3093,11 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             }
 
             $html = $this->loadRawChapterHtml($book_slug, $chapter_slug);
-            if (preg_match_all('/\[\[(I[0-9]+)(?:\|([^\]]+))?\]\]/i', $html, $matches, PREG_SET_ORDER) !== false) {
+            if (preg_match_all('/\[\[(I[0-9A-Za-z_.:-]+)(?:\|([^\]]+))?\]\]/i', $html, $matches, PREG_SET_ORDER) !== false) {
                 foreach ($matches as $match) {
                     $xref = strtoupper((string) $match[1]);
-                    $label = $this->cleanText(html_entity_decode(strip_tags((string) ($match[2] ?? '')), ENT_QUOTES, 'UTF-8'));
+                    [$display_label, $index_label] = $this->recordShortcodeTextParts((string) ($match[2] ?? ''));
+                    $label = $index_label !== '' ? $index_label : $display_label;
                     if ($label === '') {
                         $label = $person_names[$xref] ?? $xref;
                     }
@@ -3184,79 +3186,244 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     /**
      * @return array<int,array<string,string|int>>
      */
-    private function familyIndex(): array
+    private function familyIndex(?Tree $tree = null): array
     {
         $file = $this->booksPath('family-index.php');
 
-        if (!is_file($file)) {
-            return [];
+        if (is_file($file)) {
+            $data = include $file;
+
+            if (is_array($data)) {
+                return array_values(array_filter($data, static function ($family): bool {
+                    return is_array($family)
+                        && isset($family['xref'], $family['label'])
+                        && is_string($family['xref'])
+                        && is_string($family['label'])
+                        && preg_match('/^F[A-Za-z0-9_.:-]+$/', $family['xref']) === 1;
+                }));
+            }
         }
 
-        $data = include $file;
-
-        if (!is_array($data)) {
-            return [];
-        }
-
-        return array_values(array_filter($data, static function ($family): bool {
-            return is_array($family)
-                && isset($family['xref'], $family['label'])
-                && is_string($family['xref'])
-                && is_string($family['label'])
-                && preg_match('/^F[A-Za-z0-9:_-]+$/', $family['xref']) === 1;
-        }));
+        return $tree instanceof Tree ? $this->liveFamilyIndex($tree) : [];
     }
 
     /**
      * @return array<int,array<string,string|int>>
      */
-    private function sourceIndex(): array
+    private function sourceIndex(?Tree $tree = null): array
     {
         $file = $this->booksPath('source-index.php');
 
-        if (!is_file($file)) {
-            return [];
+        if (is_file($file)) {
+            $data = include $file;
+
+            if (is_array($data)) {
+                return array_values(array_filter($data, static function ($source): bool {
+                    return is_array($source)
+                        && isset($source['xref'], $source['title'])
+                        && is_string($source['xref'])
+                        && is_string($source['title'])
+                        && preg_match('/^S[A-Za-z0-9_.:-]+$/', $source['xref']) === 1;
+                }));
+            }
         }
 
-        $data = include $file;
-
-        if (!is_array($data)) {
-            return [];
-        }
-
-        return array_values(array_filter($data, static function ($source): bool {
-            return is_array($source)
-                && isset($source['xref'], $source['title'])
-                && is_string($source['xref'])
-                && is_string($source['title'])
-                && preg_match('/^S[A-Za-z0-9:_-]+$/', $source['xref']) === 1;
-        }));
+        return $tree instanceof Tree ? $this->liveSourceIndex($tree) : [];
     }
 
     /**
      * @return array<int,array{xref:string,name:string,lifespan:string}>
      */
-    private function personIndex(): array
+    private function personIndex(?Tree $tree = null): array
     {
         $file = $this->booksPath('person-index.php');
 
-        if (!is_file($file)) {
+        if (is_file($file)) {
+            $data = include $file;
+
+            if (is_array($data)) {
+                return array_values(array_filter($data, static function ($person): bool {
+                    return is_array($person)
+                        && isset($person['xref'], $person['name'])
+                        && is_string($person['xref'])
+                        && is_string($person['name'])
+                        && preg_match('/^I[A-Za-z0-9_.:-]+$/', $person['xref']) === 1;
+                }));
+            }
+        }
+
+        return $tree instanceof Tree ? $this->livePersonIndex($tree) : [];
+    }
+
+    /**
+     * @return array<int,array{xref:string,name:string,lifespan:string}>
+     */
+    private function livePersonIndex(Tree $tree): array
+    {
+        try {
+            $rows = DB::table('individuals')
+                ->where('i_file', '=', $tree->id())
+                ->select(['i_id'])
+                ->orderBy('i_id')
+                ->limit(5000)
+                ->get();
+        } catch (\Throwable $ex) {
             return [];
         }
 
-        $data = include $file;
+        $index = [];
+        foreach ($rows as $row) {
+            $xref = strtoupper((string) ($row->i_id ?? ''));
+            if (preg_match('/^I[A-Za-z0-9_.:-]+$/', $xref) !== 1) {
+                continue;
+            }
 
-        if (!is_array($data)) {
+            try {
+                $individual = Registry::individualFactory()->make($xref, $tree);
+                if (!$individual instanceof Individual) {
+                    continue;
+                }
+                if (method_exists($individual, 'canShow') && !$individual->canShow()) {
+                    continue;
+                }
+                if (method_exists($individual, 'canShowName') && !$individual->canShowName()) {
+                    continue;
+                }
+
+                $name = $this->cleanText(html_entity_decode(strip_tags($individual->fullName()), ENT_QUOTES, 'UTF-8'));
+                if ($name === '') {
+                    $name = $xref;
+                }
+
+                $lifespan = method_exists($individual, 'lifespan') ? $this->cleanText(html_entity_decode(strip_tags($individual->lifespan()), ENT_QUOTES, 'UTF-8')) : '';
+
+                $index[] = [
+                    'xref' => $xref,
+                    'name' => $name,
+                    'lifespan' => $lifespan,
+                ];
+            } catch (\Throwable $ex) {
+                continue;
+            }
+        }
+
+        usort($index, static function (array $a, array $b): int {
+            $name_cmp = strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+            if ($name_cmp !== 0) {
+                return $name_cmp;
+            }
+
+            return strcasecmp((string) ($a['xref'] ?? ''), (string) ($b['xref'] ?? ''));
+        });
+
+        return $index;
+    }
+
+    /**
+     * @return array<int,array<string,string|int>>
+     */
+    private function liveFamilyIndex(Tree $tree): array
+    {
+        try {
+            $rows = DB::table('families')
+                ->where('f_file', '=', $tree->id())
+                ->select(['f_id'])
+                ->orderBy('f_id')
+                ->limit(5000)
+                ->get();
+        } catch (\Throwable $ex) {
             return [];
         }
 
-        return array_values(array_filter($data, static function ($person): bool {
-            return is_array($person)
-                && isset($person['xref'], $person['name'])
-                && is_string($person['xref'])
-                && is_string($person['name'])
-                && preg_match('/^I[A-Za-z0-9:_-]+$/', $person['xref']) === 1;
-        }));
+        $index = [];
+        foreach ($rows as $row) {
+            $xref = strtoupper((string) ($row->f_id ?? ''));
+            if (preg_match('/^F[A-Za-z0-9_.:-]+$/', $xref) !== 1) {
+                continue;
+            }
+
+            try {
+                $family = Registry::familyFactory()->make($xref, $tree);
+                if ($family === null || (method_exists($family, 'canShow') && !$family->canShow())) {
+                    continue;
+                }
+
+                $label = method_exists($family, 'fullName') ? (string) $family->fullName() : (method_exists($family, 'formatList') ? (string) $family->formatList() : $xref);
+                $label = $this->cleanText(html_entity_decode(strip_tags($label), ENT_QUOTES, 'UTF-8'));
+                if ($label === '') {
+                    $label = $xref;
+                }
+
+                $index[] = [
+                    'xref' => $xref,
+                    'label' => $label,
+                    'search' => $label . ' ' . $xref,
+                ];
+            } catch (\Throwable $ex) {
+                continue;
+            }
+        }
+
+        usort($index, static function (array $a, array $b): int {
+            return strcasecmp((string) ($a['label'] ?? ''), (string) ($b['label'] ?? ''));
+        });
+
+        return $index;
+    }
+
+    /**
+     * @return array<int,array<string,string|int>>
+     */
+    private function liveSourceIndex(Tree $tree): array
+    {
+        try {
+            $rows = DB::table('sources')
+                ->where('s_file', '=', $tree->id())
+                ->select(['s_id', 's_name'])
+                ->orderBy('s_name')
+                ->limit(5000)
+                ->get();
+        } catch (\Throwable $ex) {
+            return [];
+        }
+
+        $index = [];
+        foreach ($rows as $row) {
+            $xref = strtoupper((string) ($row->s_id ?? ''));
+            if (preg_match('/^S[A-Za-z0-9_.:-]+$/', $xref) !== 1) {
+                continue;
+            }
+
+            try {
+                $source = Registry::sourceFactory()->make($xref, $tree);
+                if ($source === null || (method_exists($source, 'canShow') && !$source->canShow())) {
+                    continue;
+                }
+
+                $title = method_exists($source, 'fullName') ? (string) $source->fullName() : (string) ($row->s_name ?? $xref);
+                $title = $this->cleanText(html_entity_decode(strip_tags($title), ENT_QUOTES, 'UTF-8'));
+                if ($title === '') {
+                    $title = $this->cleanText((string) ($row->s_name ?? $xref));
+                }
+                if ($title === '') {
+                    $title = $xref;
+                }
+
+                $index[] = [
+                    'xref' => $xref,
+                    'title' => $title,
+                    'search' => $title . ' ' . $xref,
+                ];
+            } catch (\Throwable $ex) {
+                continue;
+            }
+        }
+
+        usort($index, static function (array $a, array $b): int {
+            return strcasecmp((string) ($a['title'] ?? ''), (string) ($b['title'] ?? ''));
+        });
+
+        return $index;
     }
 
     /**
@@ -3940,20 +4107,21 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     {
         return preg_replace_callback('/\[\[([IFS][A-Za-z0-9_.:-]+)(?:\|([^\]]+))?\]\]/i', function (array $matches): string {
             $xref = strtoupper($matches[1]);
-            $label = $matches[2] ?? $xref;
+            [$label, $index_label] = $this->recordShortcodeTextParts((string) ($matches[2] ?? $xref));
 
-            if (preg_match('/^[IFS][0-9]+$/', $xref) !== 1) {
+            if (preg_match('/^[IFS][A-Za-z0-9_.:-]+$/', $xref) !== 1) {
                 return $matches[0];
             }
 
-            return $this->editableRecordLinkHtml($xref, $label);
+            return $this->editableRecordLinkHtml($xref, $label, $index_label);
         }, $html) ?? $html;
     }
 
-    private function editableRecordLinkHtml(string $xref, string $label): string
+    private function editableRecordLinkHtml(string $xref, string $label, string $index_label = ''): string
     {
         $xref = strtoupper(trim($xref));
         $label = $this->shortcodeValue($label);
+        $index_label = $this->shortcodeValue($index_label);
         if ($label === '') {
             $label = $xref;
         }
@@ -3973,7 +4141,9 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         }
         $class = 'family-books-editor-link-chip family-books-editor-link-' . $kind;
 
-        return '<span class="' . htmlspecialchars($class, ENT_QUOTES, 'UTF-8') . '" contenteditable="false" data-family-books-link-kind="' . htmlspecialchars($kind, ENT_QUOTES, 'UTF-8') . '" data-family-books-link-xref="' . htmlspecialchars($xref, ENT_QUOTES, 'UTF-8') . '" data-family-books-link-label="' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '" title="Family Books link: ' . htmlspecialchars($xref, ENT_QUOTES, 'UTF-8') . '" style="' . htmlspecialchars($style, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($icon . ' ' . $label, ENT_QUOTES, 'UTF-8') . '</span>';
+        $index_attribute = $index_label !== '' ? ' data-family-books-link-index-label="' . htmlspecialchars($index_label, ENT_QUOTES, 'UTF-8') . '"' : '';
+
+        return '<span class="' . htmlspecialchars($class, ENT_QUOTES, 'UTF-8') . '" contenteditable="false" data-family-books-link-kind="' . htmlspecialchars($kind, ENT_QUOTES, 'UTF-8') . '" data-family-books-link-xref="' . htmlspecialchars($xref, ENT_QUOTES, 'UTF-8') . '" data-family-books-link-label="' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '"' . $index_attribute . ' title="Family Books link: ' . htmlspecialchars($xref, ENT_QUOTES, 'UTF-8') . '" style="' . htmlspecialchars($style, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($icon . ' ' . $label, ENT_QUOTES, 'UTF-8') . '</span>';
     }
 
     /**
@@ -4053,6 +4223,41 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         return '<figure class="' . htmlspecialchars($class, ENT_QUOTES, 'UTF-8') . '" style="' . htmlspecialchars($figure_style, ENT_QUOTES, 'UTF-8') . '" data-family-books-image-kind="' . htmlspecialchars($kind, ENT_QUOTES, 'UTF-8') . '" data-family-books-image-target="' . htmlspecialchars($target, ENT_QUOTES, 'UTF-8') . '" data-family-books-image-layout="' . htmlspecialchars($layout, ENT_QUOTES, 'UTF-8') . '"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($caption, ENT_QUOTES, 'UTF-8') . '" style="' . htmlspecialchars($image_style, ENT_QUOTES, 'UTF-8') . '">' . $caption_html . '</figure>';
     }
 
+    /**
+     * Split the display and index labels in record shortcodes.
+     *
+     * Supported examples:
+     *   [[I1|Alexandra Veľkého]]
+     *   [[I1|Alexandra Veľkého|Alexander Veľký]]
+     *
+     * The first label is shown in the chapter text. The optional second label is
+     * used for generated indexes such as "People mentioned in this book".
+     *
+     * @return array{0:string,1:string}
+     */
+    private function recordShortcodeTextParts(string $value): array
+    {
+        $value = trim(html_entity_decode(strip_tags($value), ENT_QUOTES, 'UTF-8'));
+        $parts = explode('|', $value, 3);
+
+        return [
+            $this->shortcodeValue((string) ($parts[0] ?? '')),
+            $this->shortcodeValue((string) ($parts[1] ?? '')),
+        ];
+    }
+
+    private function recordShortcodeBody(string $label, string $index_label = ''): string
+    {
+        $label = $this->shortcodeValue($label);
+        $index_label = $this->shortcodeValue($index_label);
+
+        if ($index_label !== '' && $index_label !== $label) {
+            return $label . '|' . $index_label;
+        }
+
+        return $label;
+    }
+
     private function shortcodeValue(string $value): string
     {
         $value = trim(html_entity_decode(strip_tags($value), ENT_QUOTES, 'UTF-8'));
@@ -4094,13 +4299,14 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             $span = $matches[0];
             $xref = strtoupper($this->shortcodeValue($this->attributeValue($span, 'data-family-books-link-xref')));
             $label = $this->shortcodeValue($this->attributeValue($span, 'data-family-books-link-label'));
+            $index_label = $this->shortcodeValue($this->attributeValue($span, 'data-family-books-link-index-label'));
 
             if ($label === '') {
                 $label = $this->shortcodeValue($span);
                 $label = preg_replace('/^[\x{1F464}\x{1F46A}\x{1F4C4}\s]+/u', '', $label) ?? $label;
             }
 
-            if (preg_match('/^[IFS][0-9]+$/', $xref) !== 1) {
+            if (preg_match('/^[IFS][A-Za-z0-9_.:-]+$/', $xref) !== 1) {
                 return $span;
             }
 
@@ -4108,7 +4314,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 $label = $xref;
             }
 
-            return '[[' . $xref . '|' . $label . ']]';
+            return '[[' . $xref . '|' . $this->recordShortcodeBody($label, $index_label) . ']]';
         }, $html) ?? $html;
     }
 
@@ -4224,12 +4430,13 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     {
         return preg_replace_callback('/\[\[([A-Za-z0-9_.:-]+)(?:\|([^\]]+))?\]\]/', function (array $matches) use ($tree): string {
             $xref = $matches[1];
-            $label = $matches[2] ?? $xref;
+            [$display_label] = $this->recordShortcodeTextParts((string) ($matches[2] ?? $xref));
+            $label = $display_label !== '' ? $display_label : $xref;
 
             // Only turn genuine webtrees xrefs into links. If someone enters
             // something such as [[individual|Richard]], display the text without
             // creating a broken link.
-            if (preg_match('/^[IFSMRN][0-9]+$/i', $xref) !== 1) {
+            if (preg_match('/^[IFSMRN][A-Za-z0-9_.:-]+$/i', $xref) !== 1) {
                 return htmlspecialchars($label, ENT_QUOTES, 'UTF-8');
             }
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.4 - 2026-07-06
+
+Maintenance release for early GitHub issue feedback.
+
+- Added a live webtrees-tree fallback for person, family and source picker data when generated index files are not present in `data/family-books/`.
+- Added support for optional person index labels using `[[I1|display name|index name]]`, so chapter text can use a grammatical form while **People mentioned in this book** can use the nominative/index form.
+- Preserved optional index labels when record-link chips are opened in the rich editor and saved again.
+- Expanded record-shortcode handling to accept alphanumeric webtrees IDs rather than only numeric IDs.
+- Updated public documentation for the new shortcode format.
+
 ## 1.0.3 - 2026-07-05
 
 Stable release of Potts Family Book.

@@ -6,9 +6,9 @@ The module is designed for digitised family booklets, migration stories, ancesto
 
 ## Version
 
-`1.0.3`
+`1.0.4`
 
-This is the first regular stable release prepared for GitHub and Custom Module Manager. It removes private bundled family books, includes one small demonstration book using the English royal family as sample content, stores editable book content in the protected webtrees data folder so module updates do not overwrite created books and includes chapter ordering/insertion tools.
+This maintenance release fixes early public feedback from GitHub issues. It keeps the protected `data/family-books/` storage model, improves the chapter insert tools when generated index files are missing and adds optional nominative/index labels for people mentioned in a book.
 
 ## Features
 
@@ -18,7 +18,7 @@ This is the first regular stable release prepared for GitHub and Custom Module M
 - Provides manager-only book and chapter editing.
 - Lets managers move chapters up/down and insert new chapters at the beginning, at the end, or after an existing chapter.
 - Includes per-book image upload and image insertion tools.
-- Supports person, family, source and media shortcodes.
+- Supports person, family, source and media shortcodes, including optional separate index labels for people.
 - Adds optional individual-page mentions through a **Family books** tab.
 - Includes public search, book-level search and search highlighting.
 - Provides optional print/export view for browser printing or saving as PDF.
@@ -164,6 +164,12 @@ Inside chapter HTML, use shortcodes to link back to webtrees records:
 
 Replace the example IDs with the actual webtrees record IDs from your tree.
 
+For languages where a person’s name changes form inside a sentence, person links can include an optional third value. The first value is shown in the chapter text and the third value is used in generated indexes such as **People mentioned in this book**:
+
+```text
+[[I1|Alexandra Veľkého|Alexander Veľký]]
+```
+
 Book image shortcode example:
 
 ```text
@@ -188,7 +194,7 @@ Only trusted managers should be allowed to edit chapter HTML.
 
 ## GitHub packaging notes
 
-The public repository should not include private family books, generated index files, reports or backups. The included `.gitignore` excludes common generated files such as:
+The public repository should not include private family books, generated index files, reports or backups. If generated index files are not present, the manager editor will try to build person, family and source picker data from the current webtrees tree at runtime. The included `.gitignore` excludes common generated files such as:
 
 ```text
 data/family-books/person-index.php
