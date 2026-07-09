@@ -33,10 +33,9 @@ msgid "Display family history books as HTML pages inside webtrees."
 msgstr "Familiengeschichtliche Bücher als HTML-Seiten innerhalb von webtrees anzeigen."
 
 msgid "Family book"
-msgstr "Familienbuch"
-
-msgid "Family books"
-msgstr "Familienbücher"
+msgid_plural "Family books"
+msgstr[0] "Familienbuch"
+msgstr[1] "Familienbücher"
 
 msgid "Manage family books"
 msgstr "Familienbücher verwalten"
