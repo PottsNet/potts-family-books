@@ -520,21 +520,25 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
                                         <label class="form-label" for="family-books-person-search">Find an individual</label>
                                         <input class="form-control form-control-sm" id="family-books-person-search" type="search" placeholder="Start typing a name, surname or ID..." autocomplete="off">
                                         <div id="family-books-person-results" class="family-books-person-results"></div>
-                                        <div class="form-text">Choose a person and the editor will insert a link such as <code>[[I1|Example person]]</code>. If you selected words in the chapter first, those words will be used as the link text.</div>
+                                        <div class="form-check mt-2">
+                                            <input class="form-check-input" type="checkbox" id="family-books-person-use-index-label" checked>
+                                            <label class="form-check-label" for="family-books-person-use-index-label">Use the webtrees name for generated people indexes when selected chapter text is different.</label>
+                                        </div>
+                                        <div class="form-text">Choose a person and the editor will insert a link such as <code>[[X1|Example text|Index name]]</code> when an index label is needed. If the index is unavailable, the button will let you enter the webtrees ID manually.</div>
                                     </div>
 
                                     <div id="family-books-family-picker" class="family-books-person-picker d-none" aria-live="polite">
                                         <label class="form-label" for="family-books-family-search">Find a family</label>
                                         <input class="form-control form-control-sm" id="family-books-family-search" type="search" placeholder="Start typing husband, wife, child name or family ID..." autocomplete="off">
                                         <div id="family-books-family-results" class="family-books-person-results"></div>
-                                        <div class="form-text">Choose a family and the editor will insert a link such as <code>[[F1|Example family]]</code>. If you selected words in the chapter first, those words will be used as the link text.</div>
+                                        <div class="form-text">Choose a family and the editor will insert a link such as <code>[[X1|Example family]]</code>. If the index is unavailable, the button will let you enter the webtrees ID manually.</div>
                                     </div>
 
                                     <div id="family-books-source-picker" class="family-books-person-picker d-none" aria-live="polite">
                                         <label class="form-label" for="family-books-source-search">Find a source</label>
                                         <input class="form-control form-control-sm" id="family-books-source-search" type="search" placeholder="Start typing a source title, author, publication or source ID..." autocomplete="off">
                                         <div id="family-books-source-results" class="family-books-person-results"></div>
-                                        <div class="form-text">Choose a source and the editor will insert a link such as <code>[[S123|Birth certificate]]</code>. If you selected words in the chapter first, those words will be used as the link text.</div>
+                                        <div class="form-text">Choose a source and the editor will insert a link such as <code>[[X1|Birth certificate]]</code>. If the index is unavailable, the button will let you enter the webtrees ID manually.</div>
                                     </div>
 
                                     <div id="family-books-person-photo-picker" class="family-books-person-picker d-none" aria-live="polite">
@@ -1354,7 +1358,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         }
 
         if (peopleIndex.length === 0) {
-            alert('The person index could not be loaded. You can still type a shortcode manually, for example [[I1|Example person]].');
+            insertManualRecordLink('individual', 'X1', 'Enter the words to display for the person link:', 'person');
             return;
         }
 
@@ -1385,7 +1389,12 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
                 return;
             }
             var label = savedSelectedText || name;
-            insertRecordLink(xref, label);
+            var indexLabel = '';
+            var indexLabelCheckbox = document.getElementById('family-books-person-use-index-label');
+            if (indexLabelCheckbox && indexLabelCheckbox.checked && savedSelectedText && name && shortcodePart(savedSelectedText) !== shortcodePart(name)) {
+                indexLabel = name;
+            }
+            insertRecordLink(xref, label, indexLabel, 'person');
             var picker = document.getElementById('family-books-person-picker');
             if (picker) {
                 picker.classList.add('d-none');
@@ -1446,7 +1455,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         }
 
         if (familyIndex.length === 0) {
-            alert('The family index could not be loaded. You can still type a shortcode manually, for example [[F1|Example family]].');
+            insertManualRecordLink('family', 'X1', 'Enter the words to display for the family link:', 'family');
             return;
         }
 
@@ -1483,7 +1492,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
                 return;
             }
             var label = savedSelectedText || labelText;
-            insertRecordLink(xref, label);
+            insertRecordLink(xref, label, '', 'family');
             var picker = document.getElementById('family-books-family-picker');
             if (picker) {
                 picker.classList.add('d-none');
@@ -1544,7 +1553,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         }
 
         if (sourceIndex.length === 0) {
-            alert('The source index could not be loaded. You can still type a shortcode manually, for example [[S123|Birth certificate]].');
+            insertManualRecordLink('source', 'X1', 'Enter the words to display for the source link:', 'source');
             return;
         }
 
@@ -1580,7 +1589,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
                 return;
             }
             var label = savedSelectedText || labelText;
-            insertRecordLink(xref, label);
+            insertRecordLink(xref, label, '', 'source');
             var picker = document.getElementById('family-books-source-picker');
             if (picker) {
                 picker.classList.add('d-none');
@@ -1758,7 +1767,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         if (/^https?:\/\//i.test(xref)) {
             return xref;
         }
-        if (!/^M[A-Za-z0-9:_-]+$/i.test(xref)) {
+        if (!/^[A-Za-z0-9_.:-]+$/i.test(xref)) {
             return '';
         }
         var upper = xref.toUpperCase();
@@ -1778,44 +1787,64 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         return String(text || '').replace(/\]/g, '').replace(/\|/g, ' - ').trim();
     }
 
-    function recordShortcode(xref, label) {
+    function recordShortcode(xref, label, indexLabel) {
         xref = String(xref || '').trim().toUpperCase();
         label = shortcodePart(label || xref);
+        indexLabel = shortcodePart(indexLabel || '');
+        if (indexLabel && indexLabel !== label) {
+            return '[[' + xref + '|' + label + '|' + indexLabel + ']]';
+        }
         return '[[' + xref + '|' + label + ']]';
     }
 
-    function editableRecordLinkHtml(xref, label) {
+    function insertManualRecordLink(recordType, exampleXref, labelPrompt, kind) {
+        var xref = prompt('Enter the webtrees ' + recordType + ' ID, for example ' + exampleXref + ':', exampleXref);
+        if (!xref) {
+            return;
+        }
+        var label = selectedTextOrPrompt(labelPrompt || 'Enter the words to display for the link:', '');
+        insertRecordLink(xref.trim(), (label || xref).trim(), '', kind || 'person');
+    }
+
+    function linkKindFromPrefix(xref) {
+        var prefix = String(xref || '').trim().charAt(0).toUpperCase();
+        if (prefix === 'F') { return 'family'; }
+        if (prefix === 'S' || prefix === 'M' || prefix === 'R' || prefix === 'N') { return 'source'; }
+        return 'person';
+    }
+
+    function editableRecordLinkHtml(xref, label, indexLabel, kind) {
         xref = String(xref || '').trim().toUpperCase();
         label = shortcodePart(label || xref);
-        var prefix = xref.charAt(0);
-        var kind = 'person';
+        indexLabel = shortcodePart(indexLabel || '');
+        kind = kind || linkKindFromPrefix(xref);
         var icon = '👤';
         var style = 'display:inline-block;margin:0 0.15rem;padding:0.1rem 0.45rem;border-radius:999px;border:1px solid #9fb7d7;background:#eef5ff;color:#234;text-decoration:none;font-size:0.95em;white-space:nowrap;';
-        if (prefix === 'F') {
-            kind = 'family';
+        if (kind === 'family') {
             icon = '👪';
             style = 'display:inline-block;margin:0 0.15rem;padding:0.1rem 0.45rem;border-radius:999px;border:1px solid #c6ad76;background:#fff7df;color:#3d300e;text-decoration:none;font-size:0.95em;white-space:nowrap;';
-        } else if (prefix === 'S') {
-            kind = 'source';
+        } else if (kind !== 'person') {
             icon = '📄';
             style = 'display:inline-block;margin:0 0.15rem;padding:0.1rem 0.45rem;border-radius:999px;border:1px solid #adb5bd;background:#f8f9fa;color:#343a40;text-decoration:none;font-size:0.95em;white-space:nowrap;';
         }
         var cssClass = 'family-books-editor-link-chip family-books-editor-link-' + kind;
+        var indexAttribute = indexLabel ? ' data-family-books-link-index-label="' + escapeAttribute(indexLabel) + '"' : '';
 
-        return '<span class="' + escapeAttribute(cssClass) + '" contenteditable="false" data-family-books-link-kind="' + escapeAttribute(kind) + '" data-family-books-link-xref="' + escapeAttribute(xref) + '" data-family-books-link-label="' + escapeAttribute(label) + '" title="Family Books link: ' + escapeAttribute(xref) + '" style="' + escapeAttribute(style) + '">' + escapeHtml(icon + ' ' + label) + '</span>&nbsp;';
+        return '<span class="' + escapeAttribute(cssClass) + '" contenteditable="false" data-family-books-link-kind="' + escapeAttribute(kind) + '" data-family-books-link-xref="' + escapeAttribute(xref) + '" data-family-books-link-label="' + escapeAttribute(label) + '"' + indexAttribute + ' title="Family Books link: ' + escapeAttribute(xref) + '" style="' + escapeAttribute(style) + '">' + escapeHtml(icon + ' ' + label) + '</span>&nbsp;';
     }
 
-    function insertRecordLink(xref, label) {
+    function insertRecordLink(xref, label, indexLabel, kind) {
         xref = String(xref || '').trim().toUpperCase();
         label = shortcodePart(label || xref);
-        if (!/^([IFS])[A-Za-z0-9_.:-]+$/.test(xref)) {
-            insertHtml(recordShortcode(xref, label));
+        indexLabel = shortcodePart(indexLabel || '');
+        if (!/^[A-Za-z0-9_.:-]+$/.test(xref)) {
+            insertHtml(recordShortcode(xref, label, indexLabel));
             return;
         }
         if (richEditorActive()) {
-            insertHtml(editableRecordLinkHtml(xref, label));
+            insertHtml(editableRecordLinkHtml(xref, label, indexLabel, kind || linkKindFromPrefix(xref)));
         } else {
-            insertHtml(recordShortcode(xref, label));
+            insertHtml(recordShortcode(xref, label, indexLabel));
         }
     }
 
@@ -1828,7 +1857,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         if (/^https?:\/\//i.test(src) && src.indexOf('media-download') !== -1) {
             return imageShortcode('media-url', src, caption, layout);
         }
-        if (/^M[A-Za-z0-9:_-]+$/i.test(src)) {
+        if (/^[A-Za-z0-9_.:-]+$/i.test(src)) {
             return imageShortcode('media', src.toUpperCase(), caption, layout);
         }
         return imageShortcode('book-image', src, caption, layout);
@@ -1901,7 +1930,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
             insertImageShortcode('media-url', src, caption, layout);
             return;
         }
-        if (/^M[A-Za-z0-9:_-]+$/i.test(src)) {
+        if (/^[A-Za-z0-9_.:-]+$/i.test(src)) {
             insertImageShortcode('media', src.toUpperCase(), caption, layout);
             return;
         }

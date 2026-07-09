@@ -1,0 +1,23 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Potts Family Book\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Potts Family Book"
+msgstr ""
+
+msgid "Display family history books as HTML pages inside webtrees."
+msgstr ""
+
+msgid "Books"
+msgstr ""
+
+msgid "Family books"
+msgstr ""
+
+msgid "Manage family books"
+msgstr ""
+
+msgid "Mentioned in family books"
+msgstr ""

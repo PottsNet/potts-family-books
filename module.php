@@ -9,11 +9,13 @@ use Fisharebest\Webtrees\DB;
 use Fisharebest\Webtrees\FlashMessages;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Individual;
+use Fisharebest\Webtrees\Statistics;
 use Fisharebest\Webtrees\Menu;
 use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Tree;
 use Fisharebest\Webtrees\View;
 use Fisharebest\Webtrees\Webtrees;
+use Fisharebest\Localization\Translation;
 use Fisharebest\Webtrees\Module\AbstractModule;
 use Fisharebest\Webtrees\Module\ModuleCustomInterface;
 use Fisharebest\Webtrees\Module\ModuleCustomTrait;
@@ -39,7 +41,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     use ModuleTabTrait;
 
     private const ROUTE_URL = '/tree/{tree}/family-books';
-    private const VERSION = '1.0.4';
+    private const VERSION = '1.0.6';
     private const BOOK_DATA_DIR = 'family-books';
     private const MAX_IMAGE_UPLOAD_BYTES = 8388608; // 8 MB
 
@@ -76,6 +78,60 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     public function customModuleSupportUrl(): string
     {
         return 'https://github.com/PottsNet/potts-family-books/issues';
+    }
+
+    /**
+     * Load module translations from resources/lang/.
+     *
+     * webtrees calls this method for enabled custom modules and merges the
+     * returned phrases into its normal translation catalogue.  Translators can
+     * add either resources/lang/<locale>/messages.po or
+     * resources/lang/<locale>/messages.php, with a two-letter language fallback
+     * such as resources/lang/de/messages.po for de-DE/de-AT users.
+     *
+     * @return array<string,string>
+     */
+    public function customTranslations(string $language): array
+    {
+        $language = trim(str_replace('_', '-', $language));
+        if ($language === '') {
+            return [];
+        }
+
+        $language_codes = array_values(array_unique(array_filter([
+            $language,
+            strtolower($language),
+            substr($language, 0, 2),
+            strtolower(substr($language, 0, 2)),
+        ])));
+
+        foreach ($language_codes as $language_code) {
+            $folder = $this->resourcesFolder() . 'lang/' . $language_code . '/';
+
+            $php_file = $folder . 'messages.php';
+            if (is_file($php_file)) {
+                try {
+                    $translations = include $php_file;
+                    if (is_array($translations)) {
+                        /** @var array<string,string> $translations */
+                        return $translations;
+                    }
+                } catch (\Throwable $ex) {
+                    return [];
+                }
+            }
+
+            $po_file = $folder . 'messages.po';
+            if (is_file($po_file) && class_exists(Translation::class)) {
+                try {
+                    return (new Translation($po_file))->asArray();
+                } catch (\Throwable $ex) {
+                    return [];
+                }
+            }
+        }
+
+        return [];
     }
 
     public function getAdminAction(ServerRequestInterface $request): ResponseInterface
@@ -451,8 +507,27 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             .family-books-chapter img { max-width: 100%; height: auto; }
             .family-books-chapter h2,
             .family-books-chapter h3 { margin-top: 1.5rem; }
+            .family-books-page,
+            .family-books-cover-page,
+            .family-books-index,
+            .family-books-manage,
+            .family-books-print-page {
+                --family-books-accent: #155e75;
+                --family-books-accent-border: #d89a2b;
+            }
             .family-books-toc { position: sticky; top: 1rem; }
-            .family-books-toc .list-group-item.active { font-weight: 700; }
+            .family-books-toc .list-group-item.active,
+            .family-books-toc .list-group-item.active:hover,
+            .family-books-toc .list-group-item.active:focus {
+                background-color: var(--family-books-accent) !important;
+                border-color: var(--family-books-accent) !important;
+                color: #fff !important;
+                font-weight: 700;
+            }
+            .family-books-toc .list-group-item.active {
+                border-left: 0.25rem solid var(--family-books-accent-border) !important;
+                padding-left: calc(1rem - 0.25rem);
+            }
             .family-books-nav { display: flex; justify-content: space-between; gap: 1rem; margin: 2rem 0 1rem; }
             .family-books-cover { text-align: center; margin: 1rem 0 2rem; }
             .family-books-cover h1 { font-size: 2.1rem; font-weight: 700; margin-bottom: 1rem; }
@@ -2867,8 +2942,16 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
     private function plainTextForSearch(string $html): string
     {
-        $html = preg_replace('/\[\[[^\]|]+\|([^\]]+)\]\]/', '$1', $html) ?? $html;
-        $html = preg_replace('/\[\[([^\]]+)\]\]/', '$1', $html) ?? $html;
+        $html = preg_replace_callback('/\[\[(book-image|media|media-url)\|([^\]]+)\]\]/i', function (array $matches): string {
+            $parts = explode('|', (string) $matches[2], 3);
+            return $this->shortcodeValue((string) ($parts[1] ?? $parts[0] ?? ''));
+        }, $html) ?? $html;
+
+        $html = preg_replace_callback('/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/', function (array $matches): string {
+            [$display_label] = $this->recordShortcodeTextParts((string) ($matches[2] ?? $matches[1]));
+            return $display_label !== '' ? $display_label : (string) $matches[1];
+        }, $html) ?? $html;
+
         $html = preg_replace('/<script\b[^>]*>.*?<\/script>/is', ' ', $html) ?? $html;
         $html = preg_replace('/<style\b[^>]*>.*?<\/style>/is', ' ', $html) ?? $html;
         $text = html_entity_decode(strip_tags($html), ENT_QUOTES, 'UTF-8');
@@ -2984,7 +3067,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     private function individualBookMentions(Tree $tree, string $xref): array
     {
         $xref = strtoupper(trim($xref));
-        if (preg_match('/^I[A-Za-z0-9_.:-]+$/', $xref) !== 1) {
+        if (!$this->isRecordXref($xref)) {
             return [];
         }
 
@@ -3020,7 +3103,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 $count = 0;
                 $first_label = $person_name;
 
-                if (preg_match_all('/\[\[(I[0-9A-Za-z_.:-]+)(?:\|([^\]]+))?\]\]/i', $html, $matches, PREG_SET_ORDER) !== false) {
+                if (preg_match_all('/\[\[([A-Za-z0-9_.:-]+)(?:\|([^\]]+))?\]\]/i', $html, $matches, PREG_SET_ORDER) !== false) {
                     foreach ($matches as $match) {
                         if (strtoupper((string) $match[1]) !== $xref) {
                             continue;
@@ -3093,13 +3176,18 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             }
 
             $html = $this->loadRawChapterHtml($book_slug, $chapter_slug);
-            if (preg_match_all('/\[\[(I[0-9A-Za-z_.:-]+)(?:\|([^\]]+))?\]\]/i', $html, $matches, PREG_SET_ORDER) !== false) {
+            if (preg_match_all('/\[\[([A-Za-z0-9_.:-]+)(?:\|([^\]]+))?\]\]/i', $html, $matches, PREG_SET_ORDER) !== false) {
                 foreach ($matches as $match) {
                     $xref = strtoupper((string) $match[1]);
                     [$display_label, $index_label] = $this->recordShortcodeTextParts((string) ($match[2] ?? ''));
-                    $label = $index_label !== '' ? $index_label : $display_label;
+                    // Generated indexes should use the person's normal webtrees name by default.
+                    // This avoids displaying inflected names from chapter prose in languages
+                    // where the name changes form inside a sentence.  A third shortcode part
+                    // can still override the index label when needed, e.g.
+                    // [[I1|Alexandra Veľkého|Alexander Veľký]].
+                    $label = $index_label !== '' ? $index_label : ($person_names[$xref] ?? '');
                     if ($label === '') {
-                        $label = $person_names[$xref] ?? $xref;
+                        $label = $display_label !== '' ? $display_label : $xref;
                     }
 
                     if (!$this->canShowMentionedIndividual($tree, $xref)) {
@@ -3132,6 +3220,11 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
     private function canShowMentionedIndividual(Tree $tree, string $xref): bool
     {
+        $xref = strtoupper(trim($xref));
+        if (!$this->isRecordXref($xref)) {
+            return false;
+        }
+
         try {
             $individual = Registry::individualFactory()->make($xref, $tree);
 
@@ -3199,7 +3292,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                         && isset($family['xref'], $family['label'])
                         && is_string($family['xref'])
                         && is_string($family['label'])
-                        && preg_match('/^F[A-Za-z0-9_.:-]+$/', $family['xref']) === 1;
+                        && preg_match('/^[A-Za-z0-9_.:-]+$/', $family['xref']) === 1;
                 }));
             }
         }
@@ -3223,7 +3316,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                         && isset($source['xref'], $source['title'])
                         && is_string($source['xref'])
                         && is_string($source['title'])
-                        && preg_match('/^S[A-Za-z0-9_.:-]+$/', $source['xref']) === 1;
+                        && preg_match('/^[A-Za-z0-9_.:-]+$/', $source['xref']) === 1;
                 }));
             }
         }
@@ -3247,7 +3340,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                         && isset($person['xref'], $person['name'])
                         && is_string($person['xref'])
                         && is_string($person['name'])
-                        && preg_match('/^I[A-Za-z0-9_.:-]+$/', $person['xref']) === 1;
+                        && preg_match('/^[A-Za-z0-9_.:-]+$/', $person['xref']) === 1;
                 }));
             }
         }
@@ -3274,7 +3367,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         $index = [];
         foreach ($rows as $row) {
             $xref = strtoupper((string) ($row->i_id ?? ''));
-            if (preg_match('/^I[A-Za-z0-9_.:-]+$/', $xref) !== 1) {
+            if (!$this->isRecordXref($xref)) {
                 continue;
             }
 
@@ -3338,7 +3431,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         $index = [];
         foreach ($rows as $row) {
             $xref = strtoupper((string) ($row->f_id ?? ''));
-            if (preg_match('/^F[A-Za-z0-9_.:-]+$/', $xref) !== 1) {
+            if (!$this->isRecordXref($xref)) {
                 continue;
             }
 
@@ -3390,7 +3483,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         $index = [];
         foreach ($rows as $row) {
             $xref = strtoupper((string) ($row->s_id ?? ''));
-            if (preg_match('/^S[A-Za-z0-9_.:-]+$/', $xref) !== 1) {
+            if (!$this->isRecordXref($xref)) {
                 continue;
             }
 
@@ -3449,7 +3542,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 && is_string($person['xref'])
                 && is_string($person['name'])
                 && is_array($person['media'])
-                && preg_match('/^I[A-Za-z0-9:_-]+$/', $person['xref']) === 1;
+                && preg_match('/^[A-Za-z0-9_.:-]+$/', $person['xref']) === 1;
         }));
     }
 
@@ -3472,7 +3565,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
         $facts = [];
         foreach ($data as $xref => $fact_id) {
-            if (is_string($xref) && is_string($fact_id) && preg_match('/^M[A-Za-z0-9:_-]+$/', $xref) === 1 && preg_match('/^[a-f0-9]{32}$/i', $fact_id) === 1) {
+            if (is_string($xref) && is_string($fact_id) && $this->isRecordXref($xref) && preg_match('/^[a-f0-9]{32}$/i', $fact_id) === 1) {
                 $facts[strtoupper($xref)] = strtolower($fact_id);
             }
         }
@@ -3876,7 +3969,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         // is saved, normaliseChapterHtmlFromEditor() turns these figures back
         // into clean shortcodes so the chapter files remain portable.
         $html = $this->renderImageShortcodesForEditor($html, $book_slug, $tree);
-        $html = $this->renderRecordShortcodesForEditor($html);
+        $html = $this->renderRecordShortcodesForEditor($html, $tree);
 
         return preg_replace_callback('/\b(src|href)=(["\'])(images\/([^"\']+))\2/i', function (array $matches) use ($book_slug, $tree): string {
             $attribute = $matches[1];
@@ -4005,6 +4098,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         }
 
         $html = (string) file_get_contents($file);
+        $html = $this->embedWebtreesVariables($html);
 
         $html = preg_replace_callback('/(src|href)=(["\'])images\/([^"\']+)\2/i', function (array $matches) use ($book_slug, $tree): string {
             $attribute = $matches[1];
@@ -4028,6 +4122,28 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         $html = $this->renderImageShortcodes($html, $book_slug, $tree);
 
         return $this->linkIndividualShortcodes($html, $tree);
+    }
+
+    /**
+     * Process webtrees embedded statistics variables such as #totalFamilies#.
+     */
+    private function embedWebtreesVariables(string $html): string
+    {
+        if (!str_contains($html, '#')) {
+            return $html;
+        }
+
+        try {
+            $statistics = Registry::container()->get(Statistics::class);
+            if ($statistics instanceof Statistics) {
+                return $statistics->embedTags($html);
+            }
+        } catch (\Throwable $ex) {
+            // Leave the original chapter content unchanged if statistics are
+            // unavailable in an older webtrees version or during a partial boot.
+        }
+
+        return $html;
     }
 
     /**
@@ -4103,21 +4219,26 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
      * a readable badge, and the save step converts it back to [[I123|Name]],
      * [[F123|Family]] or [[S123|Source]] so the chapter files remain clean and portable.
      */
-    private function renderRecordShortcodesForEditor(string $html): string
+    private function renderRecordShortcodesForEditor(string $html, Tree $tree): string
     {
-        return preg_replace_callback('/\[\[([IFS][A-Za-z0-9_.:-]+)(?:\|([^\]]+))?\]\]/i', function (array $matches): string {
+        return preg_replace_callback('/\[\[([A-Za-z0-9_.:-]+)(?:\|([^\]]+))?\]\]/i', function (array $matches) use ($tree): string {
             $xref = strtoupper($matches[1]);
             [$label, $index_label] = $this->recordShortcodeTextParts((string) ($matches[2] ?? $xref));
 
-            if (preg_match('/^[IFS][A-Za-z0-9_.:-]+$/', $xref) !== 1) {
+            if (!$this->isRecordXref($xref)) {
                 return $matches[0];
             }
 
-            return $this->editableRecordLinkHtml($xref, $label, $index_label);
+            $kind = $this->recordKind($tree, $xref);
+            if ($kind === null) {
+                return $matches[0];
+            }
+
+            return $this->editableRecordLinkHtml($xref, $label, $index_label, $kind);
         }, $html) ?? $html;
     }
 
-    private function editableRecordLinkHtml(string $xref, string $label, string $index_label = ''): string
+    private function editableRecordLinkHtml(string $xref, string $label, string $index_label = '', string $kind = ''): string
     {
         $xref = strtoupper(trim($xref));
         $label = $this->shortcodeValue($label);
@@ -4126,16 +4247,13 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             $label = $xref;
         }
 
-        $prefix = substr($xref, 0, 1);
-        $kind = 'person';
+        $kind = $this->editorLinkKind($kind !== '' ? $kind : $this->recordKindFromPrefix($xref));
         $icon = '👤';
         $style = 'display:inline-block;margin:0 0.15rem;padding:0.1rem 0.45rem;border-radius:999px;border:1px solid #9fb7d7;background:#eef5ff;color:#234;text-decoration:none;font-size:0.95em;white-space:nowrap;';
-        if ($prefix === 'F') {
-            $kind = 'family';
+        if ($kind === 'family') {
             $icon = '👪';
             $style = 'display:inline-block;margin:0 0.15rem;padding:0.1rem 0.45rem;border-radius:999px;border:1px solid #c6ad76;background:#fff7df;color:#3d300e;text-decoration:none;font-size:0.95em;white-space:nowrap;';
-        } elseif ($prefix === 'S') {
-            $kind = 'source';
+        } elseif ($kind !== 'person') {
             $icon = '📄';
             $style = 'display:inline-block;margin:0 0.15rem;padding:0.1rem 0.45rem;border-radius:999px;border:1px solid #adb5bd;background:#f8f9fa;color:#343a40;text-decoration:none;font-size:0.95em;white-space:nowrap;';
         }
@@ -4170,7 +4288,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 $src = $this->bookImageShortcodeUrl($tree, $book_slug, $target);
             } elseif ($kind === 'media') {
                 $xref = strtoupper($target);
-                if (preg_match('/^M[A-Za-z0-9:_-]+$/', $xref) === 1) {
+                if ($this->isRecordXref($xref)) {
                     $target = $xref;
                     $src = $this->mediaDownloadUrl($tree, $xref, $this->mediaFactId($xref));
                 }
@@ -4306,7 +4424,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 $label = preg_replace('/^[\x{1F464}\x{1F46A}\x{1F4C4}\s]+/u', '', $label) ?? $label;
             }
 
-            if (preg_match('/^[IFS][A-Za-z0-9_.:-]+$/', $xref) !== 1) {
+            if (!$this->isRecordXref($xref)) {
                 return $span;
             }
 
@@ -4359,7 +4477,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 $src = $this->bookImageShortcodeUrl($tree, $book_slug, $target);
             } elseif ($kind === 'media') {
                 $xref = strtoupper($target);
-                if (preg_match('/^M[A-Za-z0-9:_-]+$/', $xref) === 1) {
+                if ($this->isRecordXref($xref)) {
                     $src = $this->mediaDownloadUrl($tree, $xref, $this->mediaFactId($xref));
                 }
             } elseif ($kind === 'media-url') {
@@ -4413,6 +4531,81 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         return '<figure class="' . htmlspecialchars($class, ENT_QUOTES, 'UTF-8') . '"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($caption, ENT_QUOTES, 'UTF-8') . '">' . $caption_html . '</figure>';
     }
 
+    private function isRecordXref(string $xref): bool
+    {
+        $xref = trim($xref);
+
+        return $xref !== '' && preg_match('/^[A-Za-z0-9_.:-]+$/', $xref) === 1;
+    }
+
+    private function recordKindFromPrefix(string $xref): ?string
+    {
+        return match (strtoupper(substr(trim($xref), 0, 1))) {
+            'I' => 'individual',
+            'F' => 'family',
+            'S' => 'source',
+            'M' => 'media',
+            'R' => 'repository',
+            'N' => 'note',
+            default => null,
+        };
+    }
+
+    private function editorLinkKind(?string $kind): string
+    {
+        return match ($kind) {
+            'family' => 'family',
+            'source', 'media', 'repository', 'note' => 'source',
+            default => 'person',
+        };
+    }
+
+    private function recordKind(Tree $tree, string $xref): ?string
+    {
+        $xref = strtoupper(trim($xref));
+        if (!$this->isRecordXref($xref)) {
+            return null;
+        }
+
+        $preferred = $this->recordKindFromPrefix($xref);
+        $kinds = array_values(array_unique(array_filter([
+            $preferred,
+            'individual',
+            'family',
+            'source',
+            'media',
+            'repository',
+            'note',
+        ])));
+
+        foreach ($kinds as $kind) {
+            if ($this->recordExistsAsKind($tree, $xref, $kind)) {
+                return $kind;
+            }
+        }
+
+        return null;
+    }
+
+    private function recordExistsAsKind(Tree $tree, string $xref, string $kind): bool
+    {
+        try {
+            $record = match ($kind) {
+                'individual' => Registry::individualFactory()->make($xref, $tree),
+                'family' => Registry::familyFactory()->make($xref, $tree),
+                'source' => Registry::sourceFactory()->make($xref, $tree),
+                'media' => Registry::mediaFactory()->make($xref, $tree),
+                'repository' => Registry::repositoryFactory()->make($xref, $tree),
+                'note' => Registry::noteFactory()->make($xref, $tree),
+                default => null,
+            };
+        } catch (\Throwable $ex) {
+            return false;
+        }
+
+        return $record !== null && (!method_exists($record, 'canShow') || $record->canShow());
+    }
+
     /**
      * Convert record-link shortcodes inside chapter HTML into webtrees links.
      *
@@ -4429,40 +4622,48 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     private function linkIndividualShortcodes(string $html, Tree $tree): string
     {
         return preg_replace_callback('/\[\[([A-Za-z0-9_.:-]+)(?:\|([^\]]+))?\]\]/', function (array $matches) use ($tree): string {
-            $xref = $matches[1];
+            $xref = strtoupper((string) $matches[1]);
             [$display_label] = $this->recordShortcodeTextParts((string) ($matches[2] ?? $xref));
             $label = $display_label !== '' ? $display_label : $xref;
 
             // Only turn genuine webtrees xrefs into links. If someone enters
             // something such as [[individual|Richard]], display the text without
-            // creating a broken link.
-            if (preg_match('/^[IFSMRN][A-Za-z0-9_.:-]+$/i', $xref) !== 1) {
+            // creating a broken link. Modern webtrees sites can use neutral
+            // XREFs such as X123, so the record type is resolved from the tree
+            // instead of being inferred only from the first letter.
+            if (!$this->isRecordXref($xref)) {
                 return htmlspecialchars($label, ENT_QUOTES, 'UTF-8');
             }
 
-            if (strtoupper(substr($xref, 0, 1)) === 'I' && !$this->canShowMentionedIndividual($tree, strtoupper($xref))) {
+            $kind = $this->recordKind($tree, $xref);
+            if ($kind === null) {
                 return htmlspecialchars($label, ENT_QUOTES, 'UTF-8');
             }
 
-            $url = $this->recordUrl($tree, $xref);
+            if ($kind === 'individual' && !$this->canShowMentionedIndividual($tree, $xref)) {
+                return htmlspecialchars($label, ENT_QUOTES, 'UTF-8');
+            }
+
+            $url = $this->recordUrl($tree, $xref, $kind);
 
             return '<a class="family-books-person-link" href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a>';
         }, $html) ?? $html;
     }
 
-    private function recordUrl(Tree $tree, string $xref): string
+    private function recordUrl(Tree $tree, string $xref, ?string $kind = null): string
     {
-        $prefix = strtoupper(substr($xref, 0, 1));
+        $xref = strtoupper(trim($xref));
+        $kind = $kind ?? $this->recordKind($tree, $xref) ?? $this->recordKindFromPrefix($xref) ?? 'individual';
         $map = [
-            'I' => ['individual', 'Fisharebest\\Webtrees\\Http\\RequestHandlers\\IndividualPage'],
-            'F' => ['family', 'Fisharebest\\Webtrees\\Http\\RequestHandlers\\FamilyPage'],
-            'S' => ['source', 'Fisharebest\\Webtrees\\Http\\RequestHandlers\\SourcePage'],
-            'M' => ['media', 'Fisharebest\\Webtrees\\Http\\RequestHandlers\\MediaPage'],
-            'R' => ['repository', 'Fisharebest\\Webtrees\\Http\\RequestHandlers\\RepositoryPage'],
-            'N' => ['note', 'Fisharebest\\Webtrees\\Http\\RequestHandlers\\NotePage'],
+            'individual' => ['individual', 'Fisharebest\\Webtrees\\Http\\RequestHandlers\\IndividualPage'],
+            'family' => ['family', 'Fisharebest\\Webtrees\\Http\\RequestHandlers\\FamilyPage'],
+            'source' => ['source', 'Fisharebest\\Webtrees\\Http\\RequestHandlers\\SourcePage'],
+            'media' => ['media', 'Fisharebest\\Webtrees\\Http\\RequestHandlers\\MediaPage'],
+            'repository' => ['repository', 'Fisharebest\\Webtrees\\Http\\RequestHandlers\\RepositoryPage'],
+            'note' => ['note', 'Fisharebest\\Webtrees\\Http\\RequestHandlers\\NotePage'],
         ];
 
-        [$route_segment, $handler] = $map[$prefix] ?? $map['I'];
+        [$route_segment, $handler] = $map[$kind] ?? $map['individual'];
 
         if (class_exists($handler)) {
             try {

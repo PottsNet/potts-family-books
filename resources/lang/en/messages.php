@@ -1,0 +1,25 @@
+<?php
+
+return [
+    'Potts Family Book' => 'Potts Family Book',
+    'Display family history books as HTML pages inside webtrees.' => 'Display family history books as HTML pages inside webtrees.',
+    'Potts Family Book settings' => 'Potts Family Book settings',
+    'Books' => 'Books',
+    'Family books' => 'Family books',
+    'Family book' => 'Family book',
+    'Manage family books' => 'Manage family books',
+    'Book not found' => 'Book not found',
+    'Chapter not found' => 'Chapter not found',
+    'Print view' => 'Print view',
+    'Print/export view is currently disabled.' => 'Print/export view is currently disabled.',
+    'The selected book could not be found.' => 'The selected book could not be found.',
+    'The selected chapter could not be found.' => 'The selected chapter could not be found.',
+    'This chapter file could not be found.' => 'This chapter file could not be found.',
+    'You need manager access to manage family books.' => 'You need manager access to manage family books.',
+    'Mentioned in family books' => 'Mentioned in family books',
+    'No family book mentions have been linked to this individual yet.' => 'No family book mentions have been linked to this individual yet.',
+    'Browse family books' => 'Browse family books',
+    'Browse all family books' => 'Browse all family books',
+    'These links are generated from the person links added inside the Family Books chapters.' => 'These links are generated from the person links added inside the Family Books chapters.',
+    'Chapter %s' => 'Chapter %s',
+];

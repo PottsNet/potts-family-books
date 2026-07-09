@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.6 - 2026-07-09
+
+### Fixed
+- Set the active chapter tab colour directly in the chapter contents markup and CSS so it no longer flashes Bootstrap blue before settling to the Family Books accent colour.
+- Added `aria-current="page"` to the active chapter link in the table of contents.
+
+## 1.0.5 - 2026-07-09
+
+Maintenance release for the current public GitHub issue list.
+
+- Added custom module translation loading from `resources/lang/<locale>/messages.php` and `resources/lang/<locale>/messages.po`, with full-locale and two-letter language fallback.
+- Added processing for webtrees embedded statistics variables in chapter HTML, such as `#totalFamilies#`, using the webtrees statistics service.
+- Added support for modern webtrees neutral `X...` record IDs by resolving the actual record type from the current tree rather than assuming people start with `I`, families with `F`, sources with `S` and media with `M`.
+- Changed generated **People mentioned in this book** indexes to prefer the person’s normal webtrees name by default, while preserving the optional third shortcode value as an explicit index-label override.
+- Fixed reference snippets and individual-page mentions so the optional third shortcode value is not displayed as part of the chapter text.
+- Improved the manager insert tools so missing person, family or source index data falls back to manual webtrees ID entry instead of only showing an alert.
+- Added a manager UI option to include a third person-index label when selected chapter text differs from the webtrees person name.
+- Updated documentation for translation files, webtrees variables, modern record IDs, index fallback behaviour and people index labels.
+
 ## 1.0.4 - 2026-07-06
 
 Maintenance release for early GitHub issue feedback.

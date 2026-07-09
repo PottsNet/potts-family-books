@@ -6,9 +6,9 @@ The module is designed for digitised family booklets, migration stories, ancesto
 
 ## Version
 
-`1.0.4`
+`1.0.6`
 
-This maintenance release fixes early public feedback from GitHub issues. It keeps the protected `data/family-books/` storage model, improves the chapter insert tools when generated index files are missing and adds optional nominative/index labels for people mentioned in a book.
+This maintenance release addresses the current GitHub issue list. It keeps the protected `data/family-books/` storage model, adds custom translation-file support, processes webtrees statistics variables in chapters, supports modern webtrees `X...` record IDs, improves the editor when generated index files are missing and uses normal webtrees names for generated people indexes by default.
 
 ## Features
 
@@ -18,8 +18,11 @@ This maintenance release fixes early public feedback from GitHub issues. It keep
 - Provides manager-only book and chapter editing.
 - Lets managers move chapters up/down and insert new chapters at the beginning, at the end, or after an existing chapter.
 - Includes per-book image upload and image insertion tools.
-- Supports person, family, source and media shortcodes, including optional separate index labels for people.
+- Supports person, family, source and media shortcodes, including modern webtrees `X...` record IDs and optional separate index labels for people.
+- Uses webtrees names by default in generated **People mentioned in this book** indexes, with an optional shortcode override where needed.
+- Supports webtrees embedded statistics variables such as `#totalFamilies#` in chapter HTML.
 - Adds optional individual-page mentions through a **Family books** tab.
+- Supports module translation files under `resources/lang/`.
 - Includes public search, book-level search and search highlighting.
 - Provides optional print/export view for browser printing or saving as PDF.
 - Includes chapter research status, manager notes, backups, restore and health checks.
@@ -162,9 +165,19 @@ Inside chapter HTML, use shortcodes to link back to webtrees records:
 [[M1|Example media record]]
 ```
 
+Modern webtrees sites may use neutral record IDs such as `X123` for people, families, sources and media. These are supported too, because the module now resolves the record type from the current tree instead of relying only on the first letter of the ID:
+
+```text
+[[X123|Example person]]
+[[X456|Example family]]
+[[X789|Example source]]
+```
+
 Replace the example IDs with the actual webtrees record IDs from your tree.
 
-For languages where a person’s name changes form inside a sentence, person links can include an optional third value. The first value is shown in the chapter text and the third value is used in generated indexes such as **People mentioned in this book**:
+Generated indexes such as **People mentioned in this book** now use the person’s normal webtrees name by default. This avoids index entries being affected by the grammatical form used in chapter prose.
+
+For languages where a person’s name changes form inside a sentence, person links can still include an optional third value. The first value is shown in the chapter text and the third value overrides the generated index label. The manager person picker can add this third value automatically when selected chapter text differs from the webtrees name:
 
 ```text
 [[I1|Alexandra Veľkého|Alexander Veľký]]
@@ -186,6 +199,37 @@ medium
 full
 ```
 
+## webtrees statistics variables
+
+Chapter HTML can include the same embedded statistics variables that webtrees supports in HTML blocks. These are processed when a chapter is displayed. Examples include:
+
+```text
+#gedcomTitle#
+#totalIndividuals#
+#totalFamilies#
+```
+
+The available variable names come from the webtrees statistics service, so they follow the same naming used by webtrees itself.
+
+## Translation files
+
+The module can load custom translation files from:
+
+```text
+resources/lang/<locale>/messages.php
+resources/lang/<locale>/messages.po
+```
+
+For example:
+
+```text
+resources/lang/de/messages.po
+resources/lang/sk/messages.php
+resources/lang/fr/messages.po
+```
+
+The module first checks the full locale, then falls back to the two-letter language code. A `messages.php` file should return an array of source text to translated text. A `messages.po` file can use normal gettext-style `msgid` and `msgstr` entries.
+
 ## Privacy notes
 
 The individual-page tab and person links rely on webtrees privacy checks. Do not publish sensitive notes, private images, living-person details or copyrighted material unless you have the right to do so.
@@ -194,7 +238,7 @@ Only trusted managers should be allowed to edit chapter HTML.
 
 ## GitHub packaging notes
 
-The public repository should not include private family books, generated index files, reports or backups. If generated index files are not present, the manager editor will try to build person, family and source picker data from the current webtrees tree at runtime. The included `.gitignore` excludes common generated files such as:
+The public repository should not include private family books, generated index files, reports or backups. If generated index files are not present, the manager editor will try to build person, family and source picker data from the current webtrees tree at runtime. If no runtime index is available, the insert buttons fall back to a manual ID prompt instead of blocking the manager workflow. The included `.gitignore` excludes common generated files such as:
 
 ```text
 data/family-books/person-index.php
