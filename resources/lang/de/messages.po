@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Potts Family Book\n"
+"POT-Creation-Date: 2026-07-09 00:00+0000\n"
+"PO-Revision-Date: 2026-07-09 00:00+0000\n"
+"Last-Translator: Hermann Hartenthaler\n"
+"Language-Team: German\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Book not found"
+msgstr "Buch nicht gefunden"
+
+msgid "Books"
+msgstr "Bücher"
+
+msgid "Browse all family books"
+msgstr "Alle Familienbücher anzeigen"
+
+msgid "Browse family books"
+msgstr "Familienbücher anzeigen"
+
+msgid "Chapter %s"
+msgstr "Kapitel %s"
+
+msgid "Chapter not found"
+msgstr "Kapitel nicht gefunden"
+
+msgid "Display family history books as HTML pages inside webtrees."
+msgstr "Familiengeschichtliche Bücher als HTML-Seiten innerhalb von webtrees anzeigen."
+
+msgid "Family book"
+msgid_plural "Family books"
+msgstr[0] "Familienbuch"
+msgstr[1] "Familienbücher"
+
+msgid "Manage family books"
+msgstr "Familienbücher verwalten"
+
+msgid "Mentioned in family books"
+msgstr "In Familienbüchern erwähnt"
+
+msgid "No family book mentions have been linked to this individual yet."
+msgstr "Mit dieser Person wurden noch keine Erwähnungen in Familienbüchern verknüpft."
+
+msgid "Potts Family Book"
+msgstr "Potts Familienbuch"
+
+msgid "Potts Family Book settings"
+msgstr "Einstellungen für Potts Familienbuch"
+
+msgid "Print/export view is currently disabled."
+msgstr "Die Druck-/Exportansicht ist derzeit deaktiviert."
+
+msgid "Print view"
+msgstr "Druckansicht"
+
+msgid "The selected book could not be found."
+msgstr "Das ausgewählte Buch konnte nicht gefunden werden."
+
+msgid "The selected chapter could not be found."
+msgstr "Das ausgewählte Kapitel konnte nicht gefunden werden."
+
+msgid "These links are generated from the person links added inside the Family Books chapters."
+msgstr "Diese Links werden aus den Personenlinks erzeugt, die in den Kapiteln der Familienbücher hinterlegt wurden."
+
+msgid "This chapter file could not be found."
+msgstr "Diese Kapiteldatei konnte nicht gefunden werden."
+
+msgid "You need manager access to manage family books."
+msgstr "Für die Verwaltung von Familienbüchern ist Verwalterzugriff erforderlich."
+
+msgid "%s mention"
+msgid_plural "%s mentions"
+msgstr[0] "%s Erwähnung"
+msgstr[1] "%s Erwähnungen"

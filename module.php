@@ -772,7 +772,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
         if ($book_slug === '') {
             return $this->bookViewResponse($this->name() . '::books', [
-                'title'      => I18N::translate('Family books'),
+                'title'      => I18N::plural('Family book', 'Family books', count($books)),
                 'books'          => $books,
                 'base_url'       => $base_url,
                 'can_manage'     => $can_manage,
@@ -1041,7 +1041,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             $books = $this->prepareBooksForDisplay($this->visibleBooks($this->loadBooks(), false, $settings), $base_url);
 
             return $this->bookViewResponse($this->name() . '::books', [
-                'title'      => I18N::translate('Family books'),
+                'title'      => I18N::plural('Family book', 'Family books', count($books)),
                 'books'      => $books,
                 'base_url'   => $base_url,
                 'message'    => I18N::translate('You need manager access to manage family books.'),
