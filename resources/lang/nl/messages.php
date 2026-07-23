@@ -1,0 +1,25 @@
+<?php
+
+return [
+    'Potts Family Book' => 'Potts Familieboek',
+    'Display family history books as HTML pages inside webtrees.' => 'Toon familiegeschiedenisboeken als HTML-pagina\'s binnen webtrees.',
+    'Potts Family Book settings' => 'Instellingen voor Potts Familieboek',
+    'Books' => 'Boeken',
+    'Family books' => 'Familieboeken',
+    'Family book' => 'Familieboek',
+    'Manage family books' => 'Familieboeken beheren',
+    'Book not found' => 'Boek niet gevonden',
+    'Chapter not found' => 'Hoofdstuk niet gevonden',
+    'Print view' => 'Afdrukweergave',
+    'Print/export view is currently disabled.' => 'De afdruk-/exportweergave is momenteel uitgeschakeld.',
+    'The selected book could not be found.' => 'Het geselecteerde boek kon niet worden gevonden.',
+    'The selected chapter could not be found.' => 'Het geselecteerde hoofdstuk kon niet worden gevonden.',
+    'This chapter file could not be found.' => 'Dit hoofdstukbestand kon niet worden gevonden.',
+    'You need manager access to manage family books.' => 'U hebt beheerdersrechten nodig om familieboeken te beheren.',
+    'Mentioned in family books' => 'Vermeld in familieboeken',
+    'No family book mentions have been linked to this individual yet.' => 'Er zijn nog geen vermeldingen in familieboeken aan deze persoon gekoppeld.',
+    'Browse family books' => 'Familieboeken doorbladeren',
+    'Browse all family books' => 'Alle familieboeken doorbladeren',
+    'These links are generated from the person links added inside the Family Books chapters.' => 'Deze koppelingen worden gegenereerd uit de persoonskoppelingen die in de hoofdstukken van de familieboeken zijn toegevoegd.',
+    'Chapter %s' => 'Hoofdstuk %s',
+];
