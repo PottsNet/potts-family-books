@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.1.0-beta.2 - 2026-07-25
+
+### Fixed
+- Resolved GitHub Issue #11 by enabling asynchronous loading for the individual-page **Family books** tab.
+- Removed the full family-book chapter scan from `hasTabContent()`, which webtrees calls during the initial individual-page request.
+- Deferred person-mention discovery to `getTabContent()`, so chapter files are read only when a visitor opens the tab.
+- Kept the tab available when enabled; individuals with no linked book mentions now receive the existing empty-state message after opening it.
+
+## 1.1.0-beta.1 - 2026-07-11
+
+First publishing-platform foundation build.
+
+### Added
+- Introduced chapter schema version 2 with explicit `type`, `source`, `settings` and `output` metadata.
+- Added chapter type choices for narrative, Life Story Engine, descendants, ancestors, timelines, galleries, maps and sources.
+- Added content-source metadata for manual HTML, Potts Life Story Engine, webtrees reports, media galleries and external Markdown.
+- Added chapter structure controls to the chapter editor and new-chapter form.
+- Added automatic, non-destructive migration of legacy chapter entries when books are loaded or saved. Existing chapter HTML remains authoritative and unchanged.
+- Added `schema_version: 2` to newly saved `books.json` files.
+
+### Compatibility
+- Existing books continue to display and edit normally. Legacy chapters are treated as `narrative` chapters sourced from `manual-html`.
+- This build establishes the shared data contract for Potts Family Books and the future Potts Life Story Engine. Automated generation is not yet enabled in this beta.
+
 ## 1.0.6 - 2026-07-09
 
 ### Fixed

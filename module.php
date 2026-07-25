@@ -41,7 +41,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     use ModuleTabTrait;
 
     private const ROUTE_URL = '/tree/{tree}/family-books';
-    private const VERSION = '1.0.6';
+    private const VERSION = '1.1.0-beta.2';
     private const BOOK_DATA_DIR = 'family-books';
     private const MAX_IMAGE_UPLOAD_BYTES = 8388608; // 8 MB
 
@@ -317,17 +317,21 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             return false;
         }
 
-        return $this->individualBookMentions($individual->tree(), $individual->xref()) !== [];
+        // webtrees calls hasTabContent() while building every individual page.
+        // Searching all book chapters here makes the whole page wait, even when
+        // the visitor never opens this tab. Keep this check deliberately cheap
+        // and discover the actual mentions in getTabContent() after the click.
+        return true;
     }
 
     public function isGrayedOut(Individual $individual): bool
     {
-        return !$this->hasTabContent($individual);
+        return false;
     }
 
     public function canLoadAjax(): bool
     {
-        return false;
+        return true;
     }
 
     public function getPreLoadContent(): string
@@ -772,7 +776,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
 
         if ($book_slug === '') {
             return $this->bookViewResponse($this->name() . '::books', [
-                'title'      => I18N::plural('Family book', 'Family books', count($books)),
+                'title'      => I18N::translate('Family books'),
                 'books'          => $books,
                 'base_url'       => $base_url,
                 'can_manage'     => $can_manage,
@@ -1041,7 +1045,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             $books = $this->prepareBooksForDisplay($this->visibleBooks($this->loadBooks(), false, $settings), $base_url);
 
             return $this->bookViewResponse($this->name() . '::books', [
-                'title'      => I18N::plural('Family book', 'Family books', count($books)),
+                'title'      => I18N::translate('Family books'),
                 'books'      => $books,
                 'base_url'   => $base_url,
                 'message'    => I18N::translate('You need manager access to manage family books.'),
@@ -1192,6 +1196,8 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             'selected_backup' => $selected_backup,
             'edit_chapter_note' => $edit_chapter_note,
             'chapter_status_options' => $chapter_status_options,
+            'chapter_type_options' => $this->chapterTypeOptions(),
+            'chapter_source_options' => $this->chapterSourceOptions(),
             'chapter_notes_file' => $this->chapterNotesFilePath(),
             'research_dashboard' => $research_dashboard,
             'edit_book_images' => $edit_book_images,
@@ -1305,6 +1311,8 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         $book_slug = $this->cleanSlug((string) ($body['book_slug'] ?? ''));
         $chapter_slug = $this->cleanSlug((string) ($body['chapter_slug'] ?? ''));
         $title = $this->cleanText((string) ($body['chapter_title'] ?? ''));
+        $chapter_type = $this->normaliseChapterType((string) ($body['chapter_type'] ?? 'narrative'));
+        $chapter_source = $this->normaliseChapterSource((string) ($body['chapter_source'] ?? 'manual-html'));
         $raw_content = (string) ($body['chapter_content'] ?? '');
         $messages = [];
         $errors = [];
@@ -1361,6 +1369,19 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         }
 
         $books[$book_index]['chapters'][$chapter_index]['title'] = $title;
+        $books[$book_index]['chapters'][$chapter_index]['type'] = $chapter_type;
+        $books[$book_index]['chapters'][$chapter_index]['source'] = [
+            'provider' => $chapter_source,
+            'reference' => $chapter_slug . '.html',
+        ];
+        $books[$book_index]['chapters'][$chapter_index]['settings'] = is_array($books[$book_index]['chapters'][$chapter_index]['settings'] ?? null)
+            ? $books[$book_index]['chapters'][$chapter_index]['settings']
+            : [];
+        $books[$book_index]['chapters'][$chapter_index]['output'] = [
+            'format' => 'html',
+            'path' => $chapter_slug . '.html',
+            'generated_at' => $chapter_source === 'manual-html' ? null : date(DATE_ATOM),
+        ];
         if (!$this->saveBooks($books)) {
             $errors[] = 'The chapter title could not be saved to books.json. Check file permissions.';
         }
@@ -1847,6 +1868,8 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         $book_slug = $this->cleanSlug((string) ($body['book_slug'] ?? ''));
         $title = $this->cleanText((string) ($body['new_chapter_title'] ?? ''));
         $slug = $this->cleanSlug((string) ($body['new_chapter_slug'] ?? ''));
+        $chapter_type = $this->normaliseChapterType((string) ($body['new_chapter_type'] ?? 'narrative'));
+        $chapter_source = $this->normaliseChapterSource((string) ($body['new_chapter_source'] ?? 'manual-html'));
         $messages = [];
         $errors = [];
 
@@ -1922,6 +1945,17 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
         $new_chapter = [
             'slug' => $slug,
             'title' => $title,
+            'type' => $chapter_type,
+            'source' => [
+                'provider' => $chapter_source,
+                'reference' => $slug . '.html',
+            ],
+            'settings' => [],
+            'output' => [
+                'format' => 'html',
+                'path' => $slug . '.html',
+                'generated_at' => null,
+            ],
         ];
 
         if ($insert_at_start) {
@@ -2463,6 +2497,17 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
                 [
                     'slug' => '01-introduction',
                     'title' => 'Introduction',
+                    'type' => 'narrative',
+                    'source' => [
+                        'provider' => 'manual-html',
+                        'reference' => '01-introduction.html',
+                    ],
+                    'settings' => [],
+                    'output' => [
+                        'format' => 'html',
+                        'path' => '01-introduction.html',
+                        'generated_at' => null,
+                    ],
                 ],
             ],
         ];
@@ -2476,7 +2521,9 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     private function saveBooks(array $books): bool
     {
         $file = $this->booksFilePath();
+        $books = $this->normaliseBooksSchema($books);
         $data = [
+            'schema_version' => 2,
             'books' => array_values($books),
         ];
 
@@ -3619,7 +3666,101 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
             return [];
         }
 
-        return $data['books'];
+        return $this->normaliseBooksSchema($data['books']);
+    }
+
+    /**
+     * Upgrade legacy chapter records to the structured chapter schema used by
+     * the publishing platform. The migration is deliberately non-destructive:
+     * existing HTML files remain the authoritative content source.
+     *
+     * @param array<int,array<string,mixed>> $books
+     * @return array<int,array<string,mixed>>
+     */
+    private function normaliseBooksSchema(array $books): array
+    {
+        foreach ($books as $book_index => $book) {
+            if (!is_array($book)) {
+                continue;
+            }
+
+            $chapters = is_array($book['chapters'] ?? null) ? array_values($book['chapters']) : [];
+            foreach ($chapters as $chapter_index => $chapter) {
+                if (!is_array($chapter)) {
+                    continue;
+                }
+
+                $slug = $this->cleanSlug((string) ($chapter['slug'] ?? ''));
+                $type = $this->normaliseChapterType((string) ($chapter['type'] ?? 'narrative'));
+                $source = $chapter['source'] ?? null;
+                $provider = is_array($source)
+                    ? $this->normaliseChapterSource((string) ($source['provider'] ?? 'manual-html'))
+                    : $this->normaliseChapterSource(is_string($source) ? $source : 'manual-html');
+
+                $chapters[$chapter_index]['type'] = $type;
+                $chapters[$chapter_index]['source'] = [
+                    'provider' => $provider,
+                    'reference' => is_array($source) && trim((string) ($source['reference'] ?? '')) !== ''
+                        ? trim((string) $source['reference'])
+                        : $slug . '.html',
+                ];
+                $chapters[$chapter_index]['settings'] = is_array($chapter['settings'] ?? null) ? $chapter['settings'] : [];
+                $chapters[$chapter_index]['output'] = is_array($chapter['output'] ?? null)
+                    ? array_merge([
+                        'format' => 'html',
+                        'path' => $slug . '.html',
+                        'generated_at' => null,
+                    ], $chapter['output'])
+                    : [
+                        'format' => 'html',
+                        'path' => $slug . '.html',
+                        'generated_at' => null,
+                    ];
+            }
+
+            $books[$book_index]['chapters'] = $chapters;
+        }
+
+        return array_values($books);
+    }
+
+    /** @return array<string,string> */
+    private function chapterTypeOptions(): array
+    {
+        return [
+            'narrative' => 'Narrative / rich text',
+            'life-story' => 'Life Story Engine',
+            'descendants' => 'Descendant report',
+            'ancestors' => 'Ancestor report',
+            'timeline' => 'Timeline',
+            'gallery' => 'Gallery',
+            'map' => 'Map',
+            'sources' => 'Sources and citations',
+        ];
+    }
+
+    /** @return array<string,string> */
+    private function chapterSourceOptions(): array
+    {
+        return [
+            'manual-html' => 'Manual HTML',
+            'life-story-engine' => 'Potts Life Story Engine',
+            'webtrees-report' => 'webtrees generated report',
+            'media-gallery' => 'Media gallery',
+            'external-markdown' => 'External Markdown',
+        ];
+    }
+
+    private function normaliseChapterType(string $type): string
+    {
+        $type = strtolower(trim($type));
+        return array_key_exists($type, $this->chapterTypeOptions()) ? $type : 'narrative';
+    }
+
+    private function normaliseChapterSource(string $source): string
+    {
+        $source = strtolower(trim($source));
+        return array_key_exists($source, $this->chapterSourceOptions()) ? $source : 'manual-html';
     }
 
     /**

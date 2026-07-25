@@ -6,15 +6,19 @@ The module is designed for digitised family booklets, migration stories, ancesto
 
 ## Version
 
-`1.0.6`
+`1.1.0-beta.2`
 
-This maintenance release addresses the current GitHub issue list. It keeps the protected `data/family-books/` storage model, adds custom translation-file support, processes webtrees statistics variables in chapters, supports modern webtrees `X...` record IDs, improves the editor when generated index files are missing and uses normal webtrees names for generated people indexes by default.
+This beta also resolves GitHub Issue #11 by loading the individual-page **Family books** tab asynchronously. Book chapters are searched only after the tab is opened, so the initial individual page no longer waits for a full book scan.
+
+This beta begins the transition from a chapter viewer into a family-history publishing platform. It introduces a structured chapter model that can accept manual writing today and connect cleanly to Potts Life Story Engine, webtrees reports, galleries, timelines, maps and citation tools in later releases.
 
 ## Features
 
 - Adds a **Books** item to the main webtrees menu.
 - Displays books with cover pages, hero images, tags, metadata and chapter contents.
 - Supports chapter-based HTML pages.
+- Uses chapter schema version 2 with chapter type, content source, settings and generated-output metadata.
+- Migrates existing chapter records automatically without changing or deleting their HTML files.
 - Provides manager-only book and chapter editing.
 - Lets managers move chapters up/down and insert new chapters at the beginning, at the end, or after an existing chapter.
 - Includes per-book image upload and image insertion tools.

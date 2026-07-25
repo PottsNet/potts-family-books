@@ -1,4 +1,5 @@
 {
+    "schema_version": 2,
     "books": [
         {
             "slug": "example-english-royal-family",
@@ -22,27 +23,82 @@
                 {
                     "slug": "01-introduction",
                     "title": "Introduction",
-                    "published": true
+                    "published": true,
+                    "type": "narrative",
+                    "source": {
+                        "provider": "manual-html",
+                        "reference": "01-introduction.html"
+                    },
+                    "settings": {},
+                    "output": {
+                        "format": "html",
+                        "path": "01-introduction.html",
+                        "generated_at": null
+                    }
                 },
                 {
                     "slug": "02-norman-and-plantagenet-kings",
                     "title": "Norman and Plantagenet Kings",
-                    "published": true
+                    "published": true,
+                    "type": "narrative",
+                    "source": {
+                        "provider": "manual-html",
+                        "reference": "02-norman-and-plantagenet-kings.html"
+                    },
+                    "settings": {},
+                    "output": {
+                        "format": "html",
+                        "path": "02-norman-and-plantagenet-kings.html",
+                        "generated_at": null
+                    }
                 },
                 {
                     "slug": "03-tudors-and-stuarts",
                     "title": "Tudors and Stuarts",
-                    "published": true
+                    "published": true,
+                    "type": "narrative",
+                    "source": {
+                        "provider": "manual-html",
+                        "reference": "03-tudors-and-stuarts.html"
+                    },
+                    "settings": {},
+                    "output": {
+                        "format": "html",
+                        "path": "03-tudors-and-stuarts.html",
+                        "generated_at": null
+                    }
                 },
                 {
                     "slug": "04-victoria-and-the-modern-monarchy",
                     "title": "Victoria and the Modern Monarchy",
-                    "published": true
+                    "published": true,
+                    "type": "narrative",
+                    "source": {
+                        "provider": "manual-html",
+                        "reference": "04-victoria-and-the-modern-monarchy.html"
+                    },
+                    "settings": {},
+                    "output": {
+                        "format": "html",
+                        "path": "04-victoria-and-the-modern-monarchy.html",
+                        "generated_at": null
+                    }
                 },
                 {
                     "slug": "05-how-to-adapt-this-book",
                     "title": "How to Adapt This Book",
-                    "published": true
+                    "published": true,
+                    "type": "narrative",
+                    "source": {
+                        "provider": "manual-html",
+                        "reference": "05-how-to-adapt-this-book.html"
+                    },
+                    "settings": {},
+                    "output": {
+                        "format": "html",
+                        "path": "05-how-to-adapt-this-book.html",
+                        "generated_at": null
+                    }
                 }
             ]
         }
