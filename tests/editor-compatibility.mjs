@@ -90,7 +90,7 @@ try {
     await tiny.goto(url + '/tiny');
     await tiny.waitForFunction(id => window.tinymce?.get(id)?.initialized, id, {timeout:30000});
     await tiny.waitForFunction(() => document.querySelector('#family-books-editor-status').textContent.includes('Using webtrees TinyMCE'));
-    assert.equal(await tiny.evaluate(() => window.tinymce.editors.length), 1, 'Only one TinyMCE instance');
+    assert.equal(await tiny.evaluate(() => document.querySelectorAll('.tox-tinymce').length), 1, 'Only one TinyMCE instance');
     assert.equal(await tiny.evaluate(() => !!window.CKEDITOR), false, 'No CKEditor on TinyMCE page');
     // Select actual text in the iframe and move focus to the person picker.
     await tiny.evaluate(id => {
