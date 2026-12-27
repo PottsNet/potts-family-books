@@ -6,7 +6,9 @@ The module is designed for digitised family booklets, migration stories, ancesto
 
 ## Version
 
-`1.1.0-beta.3`
+`1.1.0-beta.4`
+
+This beta addresses chapter editor startup on webtrees 2.2 installations, including installations in subdirectories (#14). The chapter field has a single editor owner and a **Use plain HTML editor** option; if CKEditor cannot finish loading, chapter text is retained in the visible plain field. It also includes the TinyMCE compatibility work introduced in beta.3.
 
 This beta also resolves GitHub Issue #11 by loading the individual-page **Family books** tab asynchronously. Book chapters are searched only after the tab is opened, so the initial individual page no longer waits for a full book scan.
 

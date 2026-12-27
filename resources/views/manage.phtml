@@ -603,9 +603,12 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
                                         This editor uses the rich text editor provided by your version of webtrees (CKEditor or TinyMCE) when available. The buttons above add genealogy-aware links and media. Person, family and source links are shown as small chips in the editor, images are shown as real figures, and everything is converted back to clean shortcodes when saved.
                                     </div>
                                     <div id="family-books-editor-status" class="small text-muted mt-2">Preparing editor...</div>
+                                    <?php if (!$fb_has_tinymce) : ?>
+                                        <button type="button" id="family-books-use-plain-editor" class="btn btn-sm btn-outline-secondary mt-2">Use plain HTML editor</button>
+                                    <?php endif; ?>
                                 </div>
 
-                                <textarea class="<?= $fb_has_tinymce ? '' : 'html-edit ' ?>form-control family-books-source-editor" id="family-books-chapter-content" data-family-books-engine="<?= $fb_has_tinymce ? 'tinymce' : 'ckeditor' ?>" <?php if (!$fb_has_tinymce) : ?>data-family-books-ckeditor-script="<?= e(asset('ckeditor-4.15.1-custom/ckeditor.js')) ?>" data-family-books-ckeditor-base="<?= e(asset('ckeditor-4.15.1-custom/')) ?>"<?php endif; ?> name="chapter_content" spellcheck="true" rows="28"><?= htmlspecialchars($edit_chapter_content, ENT_QUOTES, 'UTF-8') ?></textarea>
+                                <textarea class="form-control family-books-source-editor" id="family-books-chapter-content" data-family-books-engine="<?= $fb_has_tinymce ? 'tinymce' : 'ckeditor' ?>" <?php if (!$fb_has_tinymce) : ?>data-family-books-ckeditor-script="<?= e(asset('ckeditor-4.15.1-custom/ckeditor.js')) ?>" data-family-books-ckeditor-base="<?= e(asset('ckeditor-4.15.1-custom/')) ?>" data-family-books-ckeditor-language="<?= e(strtolower(\Fisharebest\Webtrees\I18N::locale()->language()->code())) ?>"<?php endif; ?> name="chapter_content" spellcheck="true" rows="28"><?= htmlspecialchars($edit_chapter_content, ENT_QUOTES, 'UTF-8') ?></textarea>
 
                             </div>
 
@@ -837,6 +840,11 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
     var tinyInitAttempted = false;
     var savedTinyBookmark = null;
     var ckEditorLoadAttempted = false;
+    var ckPending = null;
+    var ckStartupTimer = null;
+    var ckPlainSelected = false;
+    var ckPendingContent = '';
+    var ckCapturePendingInput = null;
     var savedRange = null;
     var savedSourceSelection = null;
     var savedSelectedText = '';
@@ -1032,20 +1040,85 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         document.head.appendChild(script);
     }
 
-    function attachCK4Events(instance) {
-        ck4Instance = instance;
-        richEditorKind = 'CKEditor 4';
-        sourceMode = false;
+    function clearCKStartup(source) {
+        window.clearTimeout(ckStartupTimer);
+        ckStartupTimer = null;
+        if (ckCapturePendingInput) {
+            source.removeEventListener('input', ckCapturePendingInput);
+            ckCapturePendingInput = null;
+        }
+    }
+
+    function showCKPlainSource(source, message, requested) {
+        var content = ckPendingContent;
+        if (ck4Instance || ck5Instance) {
+            try { content = richEditorData(); } catch (error) { content = source.value; }
+        } else if (!ckEditorLoadAttempted) {
+            content = source.value;
+        }
+        ckPlainSelected = true;
+        clearCKStartup(source);
+        var instance = ck4Instance || ckPending ||
+            (window.CKEDITOR && window.CKEDITOR.instances && window.CKEDITOR.instances[source.id]);
+        ck4Instance = null;
+        ckPending = null;
+        if (instance && typeof instance.destroy === 'function') {
+            // Never allow a partially initialised editor to overwrite the source.
+            try { instance.destroy(true); } catch (error) { /* remove its shell below */ }
+        }
+        if (ck5Instance) {
+            var classic = ck5Instance;
+            ck5Instance = null;
+            try { Promise.resolve(classic.destroy()).catch(function () {}); } catch (error) {}
+        }
+        var shell = document.getElementById('cke_' + source.id);
+        if (shell) { shell.remove(); }
+        sourceMode = true;
+        richEditorKind = '';
+        source.hidden = false;
+        source.style.display = '';
+        source.style.visibility = 'visible';
+        source.value = content;
+        var plain = document.getElementById('family-books-use-plain-editor');
+        if (plain) { plain.hidden = true; }
+        editorStatus(message, requested ? 'text-muted' : 'text-warning');
+        updateLivePreview();
+        if (requested) { source.focus(); }
+    }
+
+    function attachCK4Events(instance, source, initialContent) {
+        if (!instance) {
+            showCKPlainSource(source, 'CKEditor could not start. You can edit and save the chapter in the plain HTML field below.', false);
+            return;
+        }
+        ckPending = instance;
+        function ready() {
+            if (ckPlainSelected) {
+                // A delayed instance must not hide the restored plain field.
+                try { instance.destroy(true); } catch (error) {}
+                source.hidden = false;
+                source.style.display = '';
+                source.style.visibility = 'visible';
+                return;
+            }
+            if (ck4Instance === instance) { return; }
+            clearCKStartup(source);
+            if (ckPendingContent !== initialContent) {
+                instance.setData(ckPendingContent);
+            }
+            ck4Instance = instance;
+            ckPending = null;
+            richEditorKind = 'CKEditor 4';
+            sourceMode = false;
+            editorStatus('Using webtrees CKEditor 4. Images are shown directly in the editor. Use the CKEditor toolbar for formatting and the genealogy buttons for people, families, sources and media.', 'text-success');
+            scheduleLivePreview();
+        }
         if (typeof instance.on === 'function') {
-            instance.on('instanceReady', function () {
-                editorStatus('Using webtrees CKEditor 4. Images are shown directly in the editor. Use the CKEditor toolbar for formatting and the genealogy buttons for people, families, sources and media.', 'text-success');
-                scheduleLivePreview();
-            });
+            instance.on('instanceReady', ready);
             instance.on('change', scheduleLivePreview);
             instance.on('afterCommandExec', scheduleLivePreview);
         }
-        editorStatus('Using webtrees CKEditor 4. Images are shown directly in the editor. Use the CKEditor toolbar for formatting and the genealogy buttons for people, families, sources and media.', 'text-success');
-        scheduleLivePreview();
+        if (instance.status === 'ready') { ready(); }
     }
 
     function tinyEditorRequested(source) {
@@ -1161,105 +1234,149 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         }
     }
 
+    function startCKEditor(source) {
+        if (ckPlainSelected || ckPending || richEditorActive()) { return; }
+        if (window.CKEDITOR && typeof window.CKEDITOR.replace === 'function') {
+            try {
+                var initialContent = source.value;
+                // The generic webtrees loader is not responsible for this field.
+                // Retain its normal language and omit unused form plugins.
+                if (window.CKEDITOR.env) { window.CKEDITOR.env.isCompatible = true; }
+                var instance = window.CKEDITOR.instances && window.CKEDITOR.instances[source.id];
+                if (!instance) {
+                    instance = window.CKEDITOR.replace(source.id, {
+                        allowedContent: true,
+                        height: 620,
+                        entities: false,
+                        language: source.getAttribute('data-family-books-ckeditor-language') || 'en',
+                        removePlugins: 'forms,newpage,preview,print,save,templates,flash,iframe',
+                        extraAllowedContent: 'figure(*)[data-family-books-image-kind,data-family-books-image-target,data-family-books-image-layout,style];figcaption[style];img[!src,alt,width,height,class,style];span(*)[data-*,contenteditable,title,style];p h1 h2 h3 h4 blockquote ul ol li strong em b i a[!href,target,rel,class];div(*)[data-*];table tbody thead tr td th'
+                    });
+                }
+                attachCK4Events(instance, source, initialContent);
+            } catch (error) {
+                showCKPlainSource(source, 'CKEditor could not start. You can edit and save the chapter in the plain HTML field below.', false);
+            }
+            return;
+        }
+
+        // Keep compatibility with installations that provide a CKEditor 5 build.
+        if (window.ClassicEditor && typeof window.ClassicEditor.create === 'function') {
+            try {
+                Promise.resolve(window.ClassicEditor.create(source, {
+                    htmlSupport: { allow: [{ name: /.*/, attributes: true, classes: true, styles: true }] }
+                })).then(function (editor) {
+                    if (ckPlainSelected) {
+                        return Promise.resolve(editor.destroy()).then(function () {
+                            source.hidden = false;
+                            source.style.display = '';
+                            source.style.visibility = 'visible';
+                        });
+                    }
+                    clearCKStartup(source);
+                    editor.setData(ckPendingContent);
+                    ck5Instance = editor;
+                    richEditorKind = 'CKEditor 5';
+                    sourceMode = false;
+                    editor.model.document.on('change:data', scheduleLivePreview);
+                    editorStatus('Using webtrees CKEditor. Use its toolbar for formatting and the genealogy buttons for people, families, sources and media.', 'text-success');
+                    scheduleLivePreview();
+                }).catch(function () {
+                    if (!ckPlainSelected) { showCKPlainSource(source, 'CKEditor could not start. You can edit and save the chapter in the plain HTML field below.', false); }
+                });
+            } catch (error) {
+                showCKPlainSource(source, 'CKEditor could not start. You can edit and save the chapter in the plain HTML field below.', false);
+            }
+            return;
+        }
+        showCKPlainSource(source, 'Could not load webtrees CKEditor. You can edit and save the chapter in the plain HTML field below.', false);
+    }
+
+    function initialiseCKEditor(source) {
+        if (ckEditorLoadAttempted || ckPlainSelected) { return; }
+        ckEditorLoadAttempted = true;
+        ckPendingContent = source.value;
+        ckCapturePendingInput = function () { ckPendingContent = source.value; };
+        source.addEventListener('input', ckCapturePendingInput);
+        ckStartupTimer = window.setTimeout(function () {
+            if (!richEditorActive() && !ckPlainSelected) {
+                showCKPlainSource(source, 'CKEditor did not finish loading. You can edit and save the chapter in the plain HTML field below.', false);
+            }
+        }, 10000);
+
+        if (window.CKEDITOR || window.ClassicEditor) {
+            startCKEditor(source);
+            return;
+        }
+        var ckScript = source.getAttribute('data-family-books-ckeditor-script');
+        if (!ckScript) {
+            showCKPlainSource(source, 'The webtrees editor is unavailable. You can edit and save the chapter in the plain HTML field below.', false);
+            return;
+        }
+        editorStatus('Loading the webtrees CKEditor 4 editor. You can switch to plain HTML at any time.', 'text-muted');
+        window.CKEDITOR_BASEPATH = window.CKEDITOR_BASEPATH || source.getAttribute('data-family-books-ckeditor-base');
+        var wanted = new URL(ckScript, document.baseURI);
+        // Another HTML block may legitimately load the same core script. Reuse it
+        // rather than injecting a second copy, but never give it our textarea.
+        var existing = Array.from(document.scripts).find(function (tag) {
+            if (!tag.src) { return false; }
+            var url = new URL(tag.src, document.baseURI);
+            return url.origin === wanted.origin && url.pathname === wanted.pathname;
+        });
+        function loaded() { if (!ckPlainSelected) { startCKEditor(source); } }
+        function failed() {
+            if (!ckPlainSelected && !richEditorActive()) {
+                showCKPlainSource(source, 'Could not load webtrees CKEditor. You can edit and save the chapter in the plain HTML field below.', false);
+            }
+        }
+        if (existing) {
+            existing.addEventListener('load', loaded, { once: true });
+            existing.addEventListener('error', failed, { once: true });
+        } else {
+            loadScript(ckScript, loaded, failed);
+        }
+    }
+
     function tryInitialiseKnownEditor() {
         var source = sourceEditor();
-        if (!source || source.getAttribute('data-family-books-editor-ready') === '1') {
-            return;
-        }
-
-        if (tinyEditorRequested(source)) {
+        if (source && tinyEditorRequested(source) && source.getAttribute('data-family-books-editor-ready') !== '1') {
             initialiseTinyMce(source);
-            return;
         }
-
-        // Match the webtrees HTML block editor trigger.  Some webtrees pages
-        // initialise textareas with this class automatically; if that happens,
-        // we attach to the existing instance rather than creating a second one.
-        if (source.classList && !source.classList.contains('html-edit')) {
-            source.classList.add('html-edit');
-        }
-
-        if (window.CKEDITOR && typeof window.CKEDITOR.replace === 'function') {
-            source.setAttribute('data-family-books-editor-ready', '1');
-
-            if (window.CKEDITOR.instances && window.CKEDITOR.instances[source.id]) {
-                attachCK4Events(window.CKEDITOR.instances[source.id]);
-                return;
-            }
-
-            attachCK4Events(window.CKEDITOR.replace(source.id, {
-                allowedContent: true,
-                height: 620,
-                entities: false,
-                extraAllowedContent: 'figure(*)[data-family-books-image-kind,data-family-books-image-target,data-family-books-image-layout,style];figcaption[style];img[!src,alt,width,height,class,style];span(*)[data-*,contenteditable,title,style];p h1 h2 h3 h4 blockquote ul ol li strong em b i a[!href,target,rel,class];div(*)[data-*];table tbody thead tr td th'
-            }));
-            return;
-        }
-
-        if (window.ClassicEditor && typeof window.ClassicEditor.create === 'function') {
-            source.setAttribute('data-family-books-editor-ready', '1');
-            window.ClassicEditor.create(source, {
-                htmlSupport: {
-                    allow: [{ name: /.*/, attributes: true, classes: true, styles: true }]
-                }
-            }).then(function (editor) {
-                ck5Instance = editor;
-                richEditorKind = 'CKEditor 5';
-                sourceMode = false;
-                editor.model.document.on('change:data', scheduleLivePreview);
-                editorStatus('Using webtrees CKEditor. Images are shown directly in the editor. Use the CKEditor toolbar for formatting and the genealogy buttons for people, families, sources and media.', 'text-success');
-                scheduleLivePreview();
-            }).catch(function () {
-                editorStatus('The rich editor was found, but it could not start on this page. The plain HTML editor is still available.', 'text-warning');
-            });
-            return;
-        }
-
-        editorStatus('The webtrees rich editor has not loaded yet. The plain HTML editor remains available while the module tries to load CKEditor.', 'text-muted');
     }
 
     function initialiseWebtreesRichEditor() {
         var source = sourceEditor();
-        if (!source) {
+        if (!source) { return; }
+
+        if (!tinyEditorRequested(source)) {
+            var plain = document.getElementById('family-books-use-plain-editor');
+            if (plain) {
+                plain.addEventListener('click', function () {
+                    showCKPlainSource(source, 'Using the plain HTML editor. Reload the chapter to try CKEditor again.', true);
+                });
+            }
+            // The core loader is emitted at the end of the body. Let it finish
+            // scanning other fields before deciding whether its script exists.
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', function () { initialiseCKEditor(source); }, { once: true });
+            } else {
+                initialiseCKEditor(source);
+            }
             return;
         }
 
-        if (!tinyEditorRequested(source) && source.classList && !source.classList.contains('html-edit')) {
-            source.classList.add('html-edit');
-        }
-
         tryInitialiseKnownEditor();
-
-        if (!tinyEditorRequested(source) && !richEditorActive() && !ckEditorLoadAttempted && !window.CKEDITOR && !window.ClassicEditor) {
-            ckEditorLoadAttempted = true;
-            editorStatus('Loading the webtrees CKEditor 4 editor...', 'text-muted');
-            window.CKEDITOR_BASEPATH = window.CKEDITOR_BASEPATH || source.getAttribute('data-family-books-ckeditor-base');
-            var ckScript = source.getAttribute('data-family-books-ckeditor-script');
-            if (!ckScript) {
-                editorStatus('The webtrees rich editor is unavailable. Using the plain HTML editor.', 'text-warning');
-                return;
-            }
-            loadScript(ckScript, function () {
-                tryInitialiseKnownEditor();
-            }, function () {
-                editorStatus('Could not load webtrees CKEditor. Using the plain HTML editor fallback.', 'text-warning');
-            });
-        }
-
-        // The webtrees editor loader can appear after the page content.
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', tryInitialiseKnownEditor, { once: true });
         }
         window.setTimeout(tryInitialiseKnownEditor, 500);
         window.setTimeout(tryInitialiseKnownEditor, 1500);
         window.setTimeout(tryInitialiseKnownEditor, 3000);
-        if (tinyEditorRequested(source)) {
-            window.setTimeout(function () {
-                if (!richEditorActive() && !document.querySelector('[data-wt-tinymce-loader]')) {
-                    editorStatus('The webtrees TinyMCE module is not enabled. Using the plain HTML editor.', 'text-muted');
-                }
-            }, 3100);
-        }
+        window.setTimeout(function () {
+            if (!richEditorActive() && !document.querySelector('[data-wt-tinymce-loader]')) {
+                editorStatus('The webtrees TinyMCE module is not enabled. Using the plain HTML editor.', 'text-muted');
+            }
+        }, 3100);
     }
 
     function normaliseSearch(text) {
@@ -1493,6 +1610,9 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         source.focus();
         source.selectionStart = source.selectionEnd = start + html.length;
         savedSourceSelection = { start: start + html.length, end: start + html.length };
+        if (ckEditorLoadAttempted && !ckPlainSelected && !richEditorActive() && !tinyEditorRequested(source)) {
+            ckPendingContent = source.value;
+        }
         scheduleLivePreview();
     }
 
@@ -2319,6 +2439,11 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
 
     document.querySelectorAll('form.family-books-chapter-editor').forEach(function (form) {
         form.addEventListener('submit', function (event) {
+            var chapterSource = sourceEditor();
+            if (chapterSource && !tinyEditorRequested(chapterSource) && ckEditorLoadAttempted && !ckPlainSelected && !richEditorActive()) {
+                // A save during a slow initialisation must use the original/editable source.
+                showCKPlainSource(chapterSource, 'Using the plain HTML editor.', false);
+            }
             syncToSource();
 
             var source = sourceEditor();

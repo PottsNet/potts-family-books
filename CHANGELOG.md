@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0-beta.4 - 2026-12-28
+
+- Fix competing chapter editor initialisers on webtrees 2.2 (#14), respecting the installation-relative asset URL introduced in beta.3.
+- Only report CKEditor as ready after instanceReady; automatically restore the visible, editable chapter source if loading fails or times out, and offer an explicit plain HTML editor option.
+- Retain saved content and changes made before startup or before switching to the plain editor.
+- Add regressions against the official webtrees 2.2.6 editor and generic loading script in a subdirectory, missing/stalled/throwing initialisation and explicit fallback.
+
 ## 1.1.0-beta.3 - 2026-12-28
 
 - Added a TinyMCE chapter editor compatibility adapter for the webtrees 2.3 development editor integration (#12).
