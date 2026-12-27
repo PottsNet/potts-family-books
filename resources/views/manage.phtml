@@ -40,6 +40,9 @@ $selected_book_slug = $edit_book !== null ? (string) ($edit_book['slug'] ?? '') 
 $selected_book_chapters = $edit_book !== null && is_array($edit_book['chapters'] ?? null) ? $edit_book['chapters'] : [];
 $selected_book_images = isset($edit_book_images) && is_array($edit_book_images) ? $edit_book_images : [];
 $is_chapter_editing = $edit_chapter !== null;
+// webtrees 2.3 replaces CKEditor with TinyMCE. Do not let the generic
+// html-edit initializer start a second editor on this genealogy-aware field.
+$fb_has_tinymce = class_exists(\Fisharebest\Webtrees\Module\TinymceModule::class);
 $selected_book_title = $edit_book !== null ? (string) ($edit_book['title'] ?? 'Selected book') : '';
 $selected_book_manage_url = $edit_book !== null ? (string) ($edit_book['edit_url'] ?? $manage_url) : $manage_url;
 $selected_book_view_url = $edit_book !== null ? (string) ($edit_book['book_url'] ?? $base_url) : $base_url;
@@ -597,12 +600,12 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
                                     </div>
 
                                     <div class="form-text mt-2">
-                                        This editor uses the same CKEditor 4 rich editor used by webtrees HTML blocks when it can be loaded. The buttons above add genealogy-aware links and media. Person, family and source links are shown as small chips in the editor, images are shown as real figures, and everything is converted back to clean shortcodes when saved.
+                                        This editor uses the rich text editor provided by your version of webtrees (CKEditor or TinyMCE) when available. The buttons above add genealogy-aware links and media. Person, family and source links are shown as small chips in the editor, images are shown as real figures, and everything is converted back to clean shortcodes when saved.
                                     </div>
                                     <div id="family-books-editor-status" class="small text-muted mt-2">Preparing editor...</div>
                                 </div>
 
-                                <textarea class="html-edit form-control family-books-source-editor" id="family-books-chapter-content" name="chapter_content" spellcheck="true" rows="28"><?= htmlspecialchars($edit_chapter_content, ENT_QUOTES, 'UTF-8') ?></textarea>
+                                <textarea class="<?= $fb_has_tinymce ? '' : 'html-edit ' ?>form-control family-books-source-editor" id="family-books-chapter-content" data-family-books-engine="<?= $fb_has_tinymce ? 'tinymce' : 'ckeditor' ?>" <?php if (!$fb_has_tinymce) : ?>data-family-books-ckeditor-script="<?= e(asset('ckeditor-4.15.1-custom/ckeditor.js')) ?>" data-family-books-ckeditor-base="<?= e(asset('ckeditor-4.15.1-custom/')) ?>"<?php endif; ?> name="chapter_content" spellcheck="true" rows="28"><?= htmlspecialchars($edit_chapter_content, ENT_QUOTES, 'UTF-8') ?></textarea>
 
                             </div>
 
@@ -616,7 +619,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
                             <div class="card mt-3">
                                 <div class="card-header"><strong>Chapter edit history</strong></div>
                                 <div class="card-body">
-                                    <p class="small text-muted mb-3">A timestamped backup is created before each chapter save or restore. Use this if CKEditor changes something unexpectedly or a section is accidentally deleted.</p>
+                                    <p class="small text-muted mb-3">A timestamped backup is created before each chapter save or restore. Use this if the rich text editor changes something unexpectedly or a section is accidentally deleted.</p>
 
                                     <?php if ($edit_chapter_backups === []) : ?>
                                         <p class="text-muted mb-0">No timestamped backups have been created for this chapter yet. The first one will be created the next time you save or restore this chapter.</p>
@@ -829,6 +832,10 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
     var richEditorKind = '';
     var ck4Instance = null;
     var ck5Instance = null;
+    var tinyInstance = null;
+    var tinyLoadAttempted = false;
+    var tinyInitAttempted = false;
+    var savedTinyBookmark = null;
     var ckEditorLoadAttempted = false;
     var savedRange = null;
     var savedSourceSelection = null;
@@ -940,10 +947,13 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
     }
 
     function richEditorActive() {
-        return !!(ck4Instance || ck5Instance);
+        return !!(tinyInstance || ck4Instance || ck5Instance);
     }
 
     function richEditorData() {
+        if (tinyInstance) {
+            return tinyInstance.getContent();
+        }
         if (ck4Instance && typeof ck4Instance.getData === 'function') {
             return ck4Instance.getData();
         }
@@ -959,6 +969,10 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         if (!source) {
             return;
         }
+        if (tinyInstance) {
+            tinyInstance.save();
+            return;
+        }
         if (ck4Instance && typeof ck4Instance.updateElement === 'function') {
             ck4Instance.updateElement();
             return;
@@ -969,6 +983,25 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
     }
 
     function insertIntoRichEditor(html) {
+        if (tinyInstance) {
+            tinyInstance.focus();
+            if (savedTinyBookmark) {
+                try {
+                    tinyInstance.selection.moveToBookmark(savedTinyBookmark);
+                } catch (error) {
+                    // The document may have been edited since the selection was saved.
+                    editorStatus('The previous editor selection is no longer available. Select the intended text or position again.', 'text-warning');
+                    savedTinyBookmark = null;
+                    savedSelectedText = '';
+                    return true; // Do not fall back to inserting into a hidden textarea.
+                }
+            }
+            tinyInstance.insertContent(html);
+            savedTinyBookmark = null;
+            savedSelectedText = '';
+            scheduleLivePreview();
+            return true;
+        }
         if (ck4Instance && typeof ck4Instance.insertHtml === 'function') {
             ck4Instance.focus();
             ck4Instance.insertHtml(html);
@@ -1015,9 +1048,119 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         scheduleLivePreview();
     }
 
+    function tinyEditorRequested(source) {
+        return source && source.getAttribute('data-family-books-engine') === 'tinymce';
+    }
+
+    function attachTinyMceEvents(editor) {
+        if (tinyInstance === editor) {
+            return;
+        }
+        tinyInstance = editor;
+        richEditorKind = 'TinyMCE';
+        sourceMode = false;
+        editor.on('change input undo redo SetContent', scheduleLivePreview);
+        // The selection is in the editor iframe, not the page containing the pickers.
+        editor.on('mouseup keyup', saveEditorSelection);
+        editorStatus('Using webtrees TinyMCE. Use its toolbar for formatting and the genealogy buttons for people, families, sources and media.', 'text-success');
+        scheduleLivePreview();
+    }
+
+    function tinyFallback(source) {
+        var editor = window.tinymce && window.tinymce.get(source.id);
+        if (editor) {
+            try { editor.remove(); } catch (error) { /* show the source below */ }
+        }
+        source.hidden = false;
+        source.style.display = '';
+        tinyInstance = null;
+        sourceMode = true;
+        editorStatus('TinyMCE could not start. The plain HTML editor remains available; existing content has been retained.', 'text-warning');
+    }
+
+    function initialiseTinyMce(source) {
+        // Only use the bundle and language provided by the enabled webtrees module.
+        // Unlike generic HTML blocks, our textarea is deliberately not .html-edit:
+        // the Family Books initializer owns its schema and submit/selection handling.
+        var loader = document.querySelector('[data-wt-tinymce-loader]');
+        if (!loader) {
+            editorStatus('Waiting for the webtrees TinyMCE module. The plain HTML editor is still available.', 'text-muted');
+            return;
+        }
+        if (tinyInitAttempted) {
+            return;
+        }
+
+        if (!window.tinymce) {
+            var script = loader.getAttribute('data-wt-tinymce-script');
+            if (!tinyLoadAttempted && script) {
+                tinyLoadAttempted = true;
+                editorStatus('Loading webtrees TinyMCE...', 'text-muted');
+                loadScript(script, function () {
+                    if (window.tinymce) {
+                        initialiseTinyMce(source);
+                    } else {
+                        tinyFallback(source);
+                    }
+                }, function () { tinyFallback(source); });
+            }
+            return;
+        }
+
+        // Protect content on failure, including edits made while the bundle loaded.
+        var initialContent = source.value;
+        tinyInitAttempted = true;
+        source.setAttribute('data-family-books-editor-ready', '1');
+        var pageStyle = window.getComputedStyle(document.body);
+        var options = {
+            target: source,
+            license_key: 'gpl',
+            language: loader.getAttribute('data-wt-tinymce-language') || 'en',
+            skin: false,
+            content_css: false,
+            content_style: 'body {font-family:' + pageStyle.fontFamily + ';font-size:' + pageStyle.fontSize + ';line-height:' + pageStyle.lineHeight + ';}',
+            height: 620,
+            menubar: false,
+            branding: false,
+            promotion: false,
+            convert_urls: false,
+            entity_encoding: 'raw',
+            paste_data_images: false,
+            paste_block_drop: true,
+            // The form's own submit handler synchronises and validates chapter data.
+            add_form_submit_trigger: false,
+            plugins: 'advlist autolink code image link lists nonbreaking searchreplace table visualblocks visualchars',
+            toolbar: 'undo redo | blocks fontsize | bold italic underline strikethrough subscript superscript forecolor backcolor removeformat | bullist numlist blockquote | link image table | code | searchreplace visualblocks visualchars nonbreaking',
+            // Retain the attributes the server uses to reconstruct portable shortcodes.
+            extended_valid_elements: 'span[id|class|style|title|dir|lang|role|aria-*|data-*|contenteditable|data-family-books-link-kind|data-family-books-link-xref|data-family-books-link-label|data-family-books-link-index-label],figure[id|class|style|title|dir|lang|role|aria-*|data-*|data-family-books-image-kind|data-family-books-image-target|data-family-books-image-layout],figcaption[id|class|style|title|dir|lang]'
+        };
+        try {
+            Promise.resolve(window.tinymce.init(options)).then(function (editors) {
+                var editor = window.tinymce.get(source.id) || (editors && editors[0]);
+                if (!editor) {
+                    source.value = initialContent;
+                    tinyFallback(source);
+                    return;
+                }
+                attachTinyMceEvents(editor);
+            }).catch(function () {
+                tinyFallback(source);
+                source.value = initialContent;
+            });
+        } catch (error) {
+            tinyFallback(source);
+            source.value = initialContent;
+        }
+    }
+
     function tryInitialiseKnownEditor() {
         var source = sourceEditor();
         if (!source || source.getAttribute('data-family-books-editor-ready') === '1') {
+            return;
+        }
+
+        if (tinyEditorRequested(source)) {
+            initialiseTinyMce(source);
             return;
         }
 
@@ -1073,24 +1216,32 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
             return;
         }
 
-        if (source.classList && !source.classList.contains('html-edit')) {
+        if (!tinyEditorRequested(source) && source.classList && !source.classList.contains('html-edit')) {
             source.classList.add('html-edit');
         }
 
         tryInitialiseKnownEditor();
 
-        if (!richEditorActive() && !ckEditorLoadAttempted && !window.CKEDITOR && !window.ClassicEditor) {
+        if (!tinyEditorRequested(source) && !richEditorActive() && !ckEditorLoadAttempted && !window.CKEDITOR && !window.ClassicEditor) {
             ckEditorLoadAttempted = true;
             editorStatus('Loading the webtrees CKEditor 4 editor...', 'text-muted');
-            window.CKEDITOR_BASEPATH = window.CKEDITOR_BASEPATH || '/public/ckeditor-4.15.1-custom/';
-            loadScript('/public/ckeditor-4.15.1-custom/ckeditor.js', function () {
+            window.CKEDITOR_BASEPATH = window.CKEDITOR_BASEPATH || source.getAttribute('data-family-books-ckeditor-base');
+            var ckScript = source.getAttribute('data-family-books-ckeditor-script');
+            if (!ckScript) {
+                editorStatus('The webtrees rich editor is unavailable. Using the plain HTML editor.', 'text-warning');
+                return;
+            }
+            loadScript(ckScript, function () {
                 tryInitialiseKnownEditor();
             }, function () {
-                editorStatus('Could not load /public/ckeditor-4.15.1-custom/ckeditor.js. Using the plain HTML editor fallback.', 'text-warning');
+                editorStatus('Could not load webtrees CKEditor. Using the plain HTML editor fallback.', 'text-warning');
             });
         }
 
-        // Some webtrees/theme pages load CKEditor after the page scripts. Try again shortly.
+        // The webtrees editor loader can appear after the page content.
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', tryInitialiseKnownEditor, { once: true });
+        }
         window.setTimeout(tryInitialiseKnownEditor, 500);
         window.setTimeout(tryInitialiseKnownEditor, 1500);
         window.setTimeout(tryInitialiseKnownEditor, 3000);
@@ -1111,6 +1262,9 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
     }
 
     function getEditorSelectedText() {
+        if (tinyInstance) {
+            return String(tinyInstance.selection.getContent({ format: 'text' }) || '').trim();
+        }
         if (ck4Instance && typeof ck4Instance.getSelection === 'function') {
             var ckSelection = ck4Instance.getSelection();
             if (ckSelection && typeof ckSelection.getSelectedText === 'function') {
@@ -1134,6 +1288,15 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
     }
 
     function saveEditorSelection() {
+        if (tinyInstance) {
+            // Picker buttons focus the parent page. Preserve the iframe selection
+            // captured on pointerdown rather than overwriting it after that blur.
+            if (tinyInstance.hasFocus() || !savedTinyBookmark) {
+                savedSelectedText = getEditorSelectedText();
+                savedTinyBookmark = tinyInstance.selection.getBookmark(2, true);
+            }
+            return;
+        }
         savedSelectedText = getEditorSelectedText();
         if (sourceMode) {
             var source = sourceEditor();
@@ -1153,6 +1316,13 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
     }
 
     function restoreEditorSelection() {
+        if (tinyInstance) {
+            tinyInstance.focus();
+            if (savedTinyBookmark) {
+                tinyInstance.selection.moveToBookmark(savedTinyBookmark);
+            }
+            return;
+        }
         if (sourceMode) {
             var source = sourceEditor();
             if (source && savedSourceSelection) {
@@ -2088,6 +2258,15 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
                 field.value = button.getAttribute('data-path') || '';
                 field.focus();
                 showBookDetailStatus('Hero image path added. Click Save book details to apply it.');
+            }
+        });
+    });
+
+    // Capture a TinyMCE iframe selection before toolbar and picker controls steal focus.
+    document.querySelectorAll('.family-books-insert-person, .family-books-insert-source, .family-books-insert-person-photo, .family-books-insert-quote, .family-books-insert-image, #family-books-insert-selected-image, #family-books-insert-webtrees-media').forEach(function (button) {
+        button.addEventListener('pointerdown', function () {
+            if (tinyInstance) {
+                saveEditorSelection();
             }
         });
     });

@@ -156,6 +156,12 @@ After upload, open a chapter for editing and choose the image from the editor to
 
 The module also lets managers set uploaded images as the book cover or hero image. webtrees media records can be inserted into chapters without copying the original media file into the book folder.
 
+### Chapter editor compatibility
+
+Family Books uses CKEditor on webtrees 2.2 and supports the local TinyMCE bundle supplied by webtrees' new rich-text module when available. The chapter editor keeps its own genealogy link and image attributes rather than relying on generic HTML block settings. It synchronises the editor, live preview and chapter form, and returns record links and image figures to their portable shortcode format on save. If the rich editor is disabled or cannot load, the original HTML textarea remains available. No external editor CDN is required.
+
+Compatibility with the webtrees 2.3 development editor is being tested against the exact upstream TinyMCE introduction commit; this is not a claim of compatibility with all future 2.3 changes.
+
 Directly pasting images into the rich editor is blocked, because pasted base64 images make chapter HTML very large and difficult to back up safely.
 
 ## Shortcodes

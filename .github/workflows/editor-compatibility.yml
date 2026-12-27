@@ -1,0 +1,41 @@
+name: Chapter editor compatibility
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rich-editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: Download official editor builds
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 https://github.com/fisharebest/webtrees/releases/download/2.2.8/webtrees-2.2.8.zip -o "$RUNNER_TEMP/webtrees.zip"
+          unzip -q "$RUNNER_TEMP/webtrees.zip" -d "$RUNNER_TEMP/webtrees-release"
+          commit=87a58f89f6c5bae14af0b6568c78a72b3333472e
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/fisharebest/webtrees/$commit/public/js/tinymce.min.js" -o "$RUNNER_TEMP/tinymce.min.js"
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/fisharebest/webtrees/$commit/public/css/vendor.min.css" -o "$RUNNER_TEMP/tiny-vendor.css"
+      - name: PHP syntax
+        run: |
+          php -l module.php
+          php -l resources/views/manage.phtml
+          php -l tests/normalise-editor.php
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save --no-package-lock playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Test chapter editor, selection, portable shortcodes and fallback
+        run: node tests/editor-compatibility.mjs
