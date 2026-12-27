@@ -135,6 +135,9 @@ try {
         await tiny.locator(button).click();
         await tiny.locator(input).fill('Example');
         await tiny.locator(result).click();
+        const afterInsert = await tiny.evaluate(id => window.tinymce.get(id).getContent(), id);
+        console.log('After ' + result + ': ' + afterInsert);
+        assert(afterInsert.includes(result.includes('family') ? 'data-family-books-link-xref="F456"' : 'data-family-books-link-xref="S456"'), 'Picker did not insert its record');
     }
 
     // Add a figure through the real module picker and retain caption/layout.
@@ -144,6 +147,7 @@ try {
         editor.selection.select(editor.getBody().lastElementChild, true);
         editor.selection.collapse(false);
     }, id);
+    console.log('Before image insert: ' + await tiny.evaluate(id => window.tinymce.get(id).getContent(), id));
     tiny.once('dialog', dialog => dialog.accept('New caption'));
     await tiny.locator('#family-books-insert-selected-image').click();
     await tiny.waitForFunction(() => document.querySelector('#family-books-live-preview').innerHTML.includes('New caption'));
