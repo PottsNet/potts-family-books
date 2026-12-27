@@ -31,6 +31,8 @@ jobs:
           set -euo pipefail
           curl --fail --location --retry 3 https://github.com/fisharebest/webtrees/releases/download/2.2.8/webtrees-2.2.8.zip -o "$RUNNER_TEMP/webtrees.zip"
           unzip -q "$RUNNER_TEMP/webtrees.zip" -d "$RUNNER_TEMP/webtrees-release"
+          curl --fail --location --retry 3 https://github.com/fisharebest/webtrees/releases/download/2.2.6/webtrees-2.2.6.zip -o "$RUNNER_TEMP/webtrees-226.zip"
+          unzip -q "$RUNNER_TEMP/webtrees-226.zip" -d "$RUNNER_TEMP/webtrees-226"
           commit=87a58f89f6c5bae14af0b6568c78a72b3333472e
           curl --fail --location --retry 3 "https://raw.githubusercontent.com/fisharebest/webtrees/$commit/public/js/tinymce.min.js" -o "$RUNNER_TEMP/tinymce.min.js"
           curl --fail --location --retry 3 "https://raw.githubusercontent.com/fisharebest/webtrees/$commit/public/css/vendor.min.css" -o "$RUNNER_TEMP/tiny-vendor.css"

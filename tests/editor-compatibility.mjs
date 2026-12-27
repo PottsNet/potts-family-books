@@ -7,6 +7,16 @@ import { chromium } from 'playwright';
 
 const root = process.env.RUNNER_TEMP;
 const publicDir = join(root, 'webtrees-release/webtrees/public');
+const public226 = join(root, 'webtrees-226/webtrees/public');
+const template = readFileSync('resources/views/manage.phtml', 'utf8');
+assert(template.includes('class="form-control family-books-source-editor"'), 'Chapter must not trigger the generic core HTML editor');
+assert(template.includes("asset('ckeditor-4.15.1-custom/ckeditor.js')") && template.includes("asset('ckeditor-4.15.1-custom/')"), 'Editor URLs must use the webtrees installation base');
+const coreLoader = readFileSync(join(root, 'webtrees-226/webtrees/resources/views/modules/ckeditor/ckeditor-js.phtml'), 'utf8')
+    .split('<script>')[1].split('</script>')[0]
+    .replace(/<\?= json_encode\(\$ckeditor_path \. 'ckeditor\.js',[\s\S]*?\?>/g, JSON.stringify('/family/site/public/ckeditor-4.15.1-custom/ckeditor.js'))
+    .replace(/<\?= json_encode\(\$ckeditor_path,[\s\S]*?\?>/g, JSON.stringify('/family/site/public/ckeditor-4.15.1-custom/'))
+    .replace(/<\?= json_encode\(strtolower\(\$language\),[\s\S]*?\?>/g, JSON.stringify('en'));
+assert(!coreLoader.includes('<?'), 'Unexpected unresolved core loader PHP expression');
 const script = readFileSync('resources/views/manage.phtml', 'utf8').match(/<script>\s*(\(function \(\) \{[\s\S]*?)<\/script>\s*$/)[1]
     .replace(/<\?= json_encode\(\$media_download_url_template,[\s\S]*?\?>/g, JSON.stringify('/media-download/fixture/__XREF__'));
 assert(!script.includes('<?'), 'Unexpected unresolved PHP expression in editor script');
@@ -20,14 +30,23 @@ const initial = '<p id="selected">Before selected name after.</p>'
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXc0AAAAASUVORK5CYII=', 'base64');
 
 function fixture(mode) {
-    const isTiny = mode !== 'ck';
+    const isTiny = !mode.startsWith('ck');
+    const ckPath = mode === 'ck-subdir'
+        ? '/family/site/public/ckeditor-4.15.1-custom/'
+        : mode === 'ck-missing' ? '/missing-ck/'
+        : mode === 'ck-stalled' ? '/stalled-ck/'
+        : mode === 'ck-throws' ? '/throwing-ck/'
+        : mode === 'ck-slow' ? '/slow-ck/'
+        : '/public/ckeditor-4.15.1-custom/';
     const source = isTiny
         ? 'data-family-books-engine="tinymce"'
-        : 'class="html-edit" data-family-books-engine="ckeditor" data-family-books-ckeditor-script="/public/ckeditor-4.15.1-custom/ckeditor.js" data-family-books-ckeditor-base="/public/ckeditor-4.15.1-custom/"';
+        : 'data-family-books-engine="ckeditor" data-family-books-ckeditor-language="en" data-family-books-ckeditor-script="' + ckPath + 'ckeditor.js?v=2.2.6" data-family-books-ckeditor-base="' + ckPath + '"';
     const loader = mode === 'tiny'
         ? '<div hidden data-wt-tinymce-loader data-wt-tinymce-language="en" data-wt-tinymce-script="/tinymce.min.js"></div>'
         : mode === 'broken'
-            ? '<div hidden data-wt-tinymce-loader data-wt-tinymce-language="en" data-wt-tinymce-script="/missing.js"></div>' : '';
+            ? '<div hidden data-wt-tinymce-loader data-wt-tinymce-language="en" data-wt-tinymce-script="/missing.js"></div>'
+            : mode === 'ck-subdir'
+                ? '<textarea class="html-edit" id="other-html-block">Other content</textarea><script>' + coreLoader + '</script>' : '';
     const people = [{xref:'I456',name:'Example Person',lifespan:'1900–1990'}];
     const families = [{xref:'F456',label:'Example Family'}];
     const sources = [{xref:'S456',title:'Example Certificate'}];
@@ -39,6 +58,7 @@ function fixture(mode) {
         + '<button type="button" class="family-books-insert-source">Insert source link</button><div id="family-books-source-picker" class="d-none"><input id="family-books-source-search"><div id="family-books-source-results"></div></div>'
         + '<select id="family-books-image-select"><option value="images/new.png">New image</option></select><select id="family-books-image-layout"><option value="full">Full</option></select>'
         + '<button id="family-books-insert-selected-image" type="button">Insert image</button><div id="family-books-editor-status"></div>'
+        + (isTiny ? '' : '<button type="button" id="family-books-use-plain-editor">Use plain HTML editor</button>')
         + '<textarea ' + source + ' id="family-books-chapter-content" name="chapter_content">' + escapeHtml(initial) + '</textarea>'
         + '<button type="submit" class="family-books-save-chapter">Save chapter</button></form><div id="family-books-live-preview"></div>'
         + '<script type="application/json" id="family-books-person-index">' + JSON.stringify(people) + '</script>'
@@ -52,15 +72,26 @@ function fixture(mode) {
 const mime = {'.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.gif':'image/gif','.woff':'font/woff','.woff2':'font/woff2','.html':'text/html'};
 const server = createServer((req,res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
-    if (['/tiny','/ck','/plain','/broken'].includes(path)) {
-        res.writeHead(200, {'content-type':'text/html; charset=utf-8'}).end(fixture(path.slice(1)));
+    if (['/tiny','/ck','/plain','/broken','/family/site/ck-subdir','/ck-missing','/ck-stalled','/ck-throws','/ck-slow'].includes(path)) {
+        res.writeHead(200, {'content-type':'text/html; charset=utf-8'}).end(fixture(path.split('/').pop()));
+    } else if (path === '/stalled-ck/ckeditor.js' || path === '/throwing-ck/ckeditor.js') {
+        // Fault injection: simulate an engine that hides the source while
+        // starting but never reaches instanceReady, or throws after hiding it.
+        res.writeHead(200, {'content-type':'text/javascript'}).end(
+            'window.CKEDITOR={instances:{},env:{},replace:function(id){const source=document.getElementById(id);source.style.visibility="hidden";source.style.display="none";const shell=document.createElement("div");shell.id="cke_"+id;source.after(shell);const instance={status:"loading",on:function(){},destroy:function(){delete CKEDITOR.instances[id];shell.remove();}};CKEDITOR.instances[id]=instance;' +
+            (path.includes('throwing') ? 'throw new Error("Injected startup failure");' : 'return instance;') + '}};'
+        );
+    } else if (path === '/slow-ck/ckeditor.js') {
+        setTimeout(() => res.writeHead(404).end(), 2500);
     } else if (path === '/fixture.png') {
         res.writeHead(200, {'content-type':'image/png'}).end(png);
     } else if (path === '/tinymce.min.js' || path === '/tiny-vendor.css') {
         res.writeHead(200, {'content-type':mime[extname(path)]}).end(readFileSync(join(root,path.slice(1))));
-    } else if (path.startsWith('/public/')) {
-        const file = resolve(publicDir, path.slice('/public/'.length));
-        if (file.startsWith(publicDir + '/') && existsSync(file)) {
+    } else if (path.startsWith('/public/') || path.startsWith('/family/site/public/')) {
+        const base = path.startsWith('/family/site/') ? public226 : publicDir;
+        const prefix = path.startsWith('/family/site/') ? '/family/site/public/' : '/public/';
+        const file = resolve(base, path.slice(prefix.length));
+        if (file.startsWith(base + '/') && existsSync(file)) {
             res.writeHead(200, {'content-type':mime[extname(file)] || 'application/octet-stream'}).end(readFileSync(file));
         } else res.writeHead(404).end();
     } else res.writeHead(404).end();
@@ -159,13 +190,60 @@ try {
     assert(!errors.length, 'TinyMCE page errors: ' + errors.join('; '));
     await tiny.close();
 
-    const ck = await browser.newPage();
-    await ck.goto(url + '/ck');
-    await ck.waitForFunction(id => window.CKEDITOR?.instances[id]?.status === 'ready', id, {timeout:30000});
-    const ckSaved = await submit(ck);
-    assertPortable(ckSaved, 'CKEditor');
-    assert.equal(await ck.evaluate(() => !!window.tinymce), false, 'No TinyMCE on CKEditor page');
-    await ck.close();
+    for (const [mode, path] of [['webtrees 2.2.8', '/ck'], ['webtrees 2.2.6 in subdirectory', '/family/site/ck-subdir']]) {
+        const ck = await browser.newPage();
+        const errors = [], scriptRequests = [];
+        ck.on('pageerror', error => errors.push(error.message));
+        ck.on('request', req => { if (/\/ckeditor\.js(?:\?|$)/.test(req.url())) scriptRequests.push(req.url()); });
+        await ck.goto(url + path);
+        await ck.waitForFunction(id => window.CKEDITOR?.instances[id]?.status === 'ready', id, {timeout:30000});
+        if (path.includes('subdir')) await ck.waitForFunction(() => window.CKEDITOR?.instances['other-html-block']?.status === 'ready');
+        assert.equal(scriptRequests.length, 1, mode + ' loaded the CKEditor bundle more than once: ' + scriptRequests.join(', '));
+        assert.equal(await ck.locator('#cke_' + id).count(), 1, 'One editor instance');
+        assert.equal(await ck.locator('#cke_' + id).isVisible(), true, 'Visible editor');
+        assert.equal(await ck.evaluate(() => !!window.tinymce), false, 'No TinyMCE on CKEditor page');
+        await ck.evaluate(id => { const instance = window.CKEDITOR.instances[id]; instance.insertHtml('<p>CK editing verified</p>'); }, id);
+        const ckSaved = await submit(ck);
+        const portable = assertPortable(ckSaved, mode);
+        assert(portable.includes('CK editing verified'), mode + ' typed content not submitted');
+        assert(!errors.length, mode + ' page errors: ' + errors.join('; '));
+        await ck.close();
+    }
+
+    // An explicit switch from a functioning rich editor preserves new edits.
+    const switchPage = await browser.newPage();
+    await switchPage.goto(url + '/ck');
+    await switchPage.waitForFunction(id => window.CKEDITOR?.instances[id]?.status === 'ready', id);
+    await switchPage.evaluate(id => window.CKEDITOR.instances[id].insertHtml('<p>Unsaved rich text</p>'), id);
+    await switchPage.locator('#family-books-use-plain-editor').click();
+    const switched = switchPage.locator('#' + id);
+    assert(await switched.isVisible(), 'Plain editor not visible after switching');
+    assert((await switched.inputValue()).includes('Unsaved rich text'), 'Rich edit lost when switching');
+    await switched.fill((await switched.inputValue()) + '<p>Further plain edit</p>');
+    const switchedSaved = assertPortable(await submit(switchPage), 'Manual CKEditor fallback');
+    assert(switchedSaved.includes('Unsaved rich text') && switchedSaved.includes('Further plain edit'));
+    await switchPage.close();
+
+    for (const mode of ['ck-missing','ck-stalled','ck-throws','ck-slow']) {
+        const page = await browser.newPage();
+        await page.goto(url + '/' + mode, {waitUntil:'domcontentloaded'});
+        const source = page.locator('#' + id);
+        let expected = initial;
+        if (mode === 'ck-slow') {
+            expected += '<p>Typed before startup completed</p>';
+            await source.fill(expected);
+        }
+        await page.waitForFunction(() => document.querySelector('#family-books-editor-status').textContent.includes('plain HTML field below'), null, {timeout:15000});
+        assert(await source.isVisible(), mode + ' must restore the hidden plain textarea');
+        assert.equal(await source.inputValue(), expected, mode + ' fallback lost chapter content');
+        assert.equal(await page.locator('#cke_' + id).count(), 0, mode + ' stale editor shell');
+        await source.fill(expected + '<p>Plain source edit</p>');
+        const plainSaved = await submit(page);
+        assertPortable(plainSaved, mode);
+        assert(plainSaved.includes('Plain source edit'), mode + ' fallback edits not saved');
+        if (mode === 'ck-slow') assert(plainSaved.includes('Typed before startup completed'));
+        await page.close();
+    }
 
     for (const mode of ['plain','broken']) {
         const page = await browser.newPage();
@@ -181,7 +259,7 @@ try {
         assert.equal(await page.evaluate(() => !!window.CKEDITOR), false, mode + ' incorrectly attempted CKEditor');
         await page.close();
     }
-    console.log('Official TinyMCE bundle, official webtrees 2.2.8 CKEditor, picker selection, figures, real PHP shortcode round-trip, preview, submit and plain fallback passed.');
+    console.log('Official TinyMCE bundle, webtrees 2.2.8 and subdirectory 2.2.6 CKEditor, single loader, visible and editable fallback after missing/stalled/throwing startup, manual switch, picker selection, figures, PHP shortcode round-trip, preview and submit passed.');
 } finally {
     await browser.close();
     server.close();
