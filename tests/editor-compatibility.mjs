@@ -121,33 +121,32 @@ try {
     assert(inserted.includes('data-family-books-link-index-label="Example Person"'), 'Index name not retained');
     assert(inserted.includes('Before ') && inserted.includes(' after.'), 'Insert destroyed neighbouring text');
 
-    // Family and source pickers use the same iframe/bookmark adapter.
-    for (const [button, input, result] of [
-        ['.family-books-insert-person[data-prefix="F"]', '#family-books-family-search', '.family-books-family-result'],
-        ['.family-books-insert-source', '#family-books-source-search', '.family-books-source-result']
+    // Use a genuine collapsed caret at the end of an editable text node.
+    // Then insert another link and image immediately afterwards without
+    // repositioning the caret, as users often do with consecutive pickers.
+    await tiny.evaluate(id => {
+        const editor = window.tinymce.get(id);
+        editor.focus();
+        const p = editor.getBody().querySelector('#insert-end');
+        const range = editor.getDoc().createRange();
+        range.setStart(p.firstChild, p.firstChild.length);
+        range.collapse(true);
+        editor.selection.setRng(range);
+    }, id);
+    for (const [button, input, result, xref] of [
+        ['.family-books-insert-person[data-prefix="F"]', '#family-books-family-search', '.family-books-family-result', 'F456'],
+        ['.family-books-insert-source', '#family-books-source-search', '.family-books-source-result', 'S456']
     ]) {
-        await tiny.evaluate(id => {
-            const editor = window.tinymce.get(id);
-            editor.focus();
-            editor.selection.select(editor.getBody().lastElementChild, true);
-            editor.selection.collapse(false);
-        }, id);
         await tiny.locator(button).click();
         await tiny.locator(input).fill('Example');
         await tiny.locator(result).click();
         const afterInsert = await tiny.evaluate(id => window.tinymce.get(id).getContent(), id);
-        console.log('After ' + result + ': ' + afterInsert);
-        assert(afterInsert.includes(result.includes('family') ? 'data-family-books-link-xref="F456"' : 'data-family-books-link-xref="S456"'), 'Picker did not insert its record');
+        assert(afterInsert.includes('data-family-books-link-xref="' + xref + '"'), 'Picker did not insert ' + xref);
+        assert(afterInsert.includes('data-family-books-link-xref="F456"'), 'Second picker replaced the family link');
+        assert(afterInsert.includes('End marker'), 'Picker removed neighbouring text');
     }
 
-    // Add a figure through the real module picker and retain caption/layout.
-    await tiny.evaluate(id => {
-        const editor = window.tinymce.get(id);
-        editor.focus();
-        editor.selection.select(editor.getBody().lastElementChild, true);
-        editor.selection.collapse(false);
-    }, id);
-    console.log('Before image insert: ' + await tiny.evaluate(id => window.tinymce.get(id).getContent(), id));
+    // Add a figure through the real module picker at the resulting caret.
     tiny.once('dialog', dialog => dialog.accept('New caption'));
     await tiny.locator('#family-books-insert-selected-image').click();
     await tiny.waitForFunction(() => document.querySelector('#family-books-live-preview').innerHTML.includes('New caption'));
