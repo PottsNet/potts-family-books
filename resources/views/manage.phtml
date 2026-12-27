@@ -1109,6 +1109,15 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
 
         // Protect content on failure, including edits made while the bundle loaded.
         var initialContent = source.value;
+        var latestSourceContent = initialContent;
+        var capturePendingInput = function () { latestSourceContent = source.value; };
+        source.addEventListener('input', capturePendingInput);
+        function restorePlainSource() {
+            source.removeEventListener('input', capturePendingInput);
+            tinyFallback(source);
+            source.value = latestSourceContent;
+            updateLivePreview();
+        }
         tinyInitAttempted = true;
         source.setAttribute('data-family-books-editor-ready', '1');
         var pageStyle = window.getComputedStyle(document.body);
@@ -1138,18 +1147,17 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
             Promise.resolve(window.tinymce.init(options)).then(function (editors) {
                 var editor = window.tinymce.get(source.id) || (editors && editors[0]);
                 if (!editor) {
-                    source.value = initialContent;
-                    tinyFallback(source);
+                    restorePlainSource();
                     return;
                 }
+                source.removeEventListener('input', capturePendingInput);
+                if (latestSourceContent !== initialContent) {
+                    editor.setContent(latestSourceContent);
+                }
                 attachTinyMceEvents(editor);
-            }).catch(function () {
-                tinyFallback(source);
-                source.value = initialContent;
-            });
+            }).catch(restorePlainSource);
         } catch (error) {
-            tinyFallback(source);
-            source.value = initialContent;
+            restorePlainSource();
         }
     }
 
@@ -1245,6 +1253,13 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         window.setTimeout(tryInitialiseKnownEditor, 500);
         window.setTimeout(tryInitialiseKnownEditor, 1500);
         window.setTimeout(tryInitialiseKnownEditor, 3000);
+        if (tinyEditorRequested(source)) {
+            window.setTimeout(function () {
+                if (!richEditorActive() && !document.querySelector('[data-wt-tinymce-loader]')) {
+                    editorStatus('The webtrees TinyMCE module is not enabled. Using the plain HTML editor.', 'text-muted');
+                }
+            }, 3100);
+        }
     }
 
     function normaliseSearch(text) {

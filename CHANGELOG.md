@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0-beta.3 - 2026-12-28
+
+- Added a TinyMCE chapter editor compatibility adapter for the webtrees 2.3 development editor integration (#12).
+- Retained CKEditor on webtrees 2.2 and the plain HTML fallback.
+- Preserved genealogy record-link attributes, image metadata, iframe selection, live preview and chapter save through the existing shortcode normalizer.
+- Added real browser regressions using official webtrees 2.2.8 CKEditor and the pinned upstream TinyMCE bundle.
+
 ## 1.1.0-beta.2 - 2026-07-25
 
 ### Fixed

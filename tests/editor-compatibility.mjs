@@ -8,13 +8,15 @@ import { chromium } from 'playwright';
 const root = process.env.RUNNER_TEMP;
 const publicDir = join(root, 'webtrees-release/webtrees/public');
 const script = readFileSync('resources/views/manage.phtml', 'utf8').match(/<script>\s*(\(function \(\) \{[\s\S]*?)<\/script>\s*$/)[1]
-    .replace(/<\?= json_encode\(\$media_download_url_template,[\s\S]*?\?>/g, JSON.stringify('/media-download/fixture/{xref}'));
+    .replace(/<\?= json_encode\(\$media_download_url_template,[\s\S]*?\?>/g, JSON.stringify('/media-download/fixture/__XREF__'));
 assert(!script.includes('<?'), 'Unexpected unresolved PHP expression in editor script');
 const escapeHtml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const initial = '<p id="selected">Before selected name after.</p>'
     + '<p><span class="family-books-editor-link-chip" contenteditable="false" data-family-books-link-kind="person" data-family-books-link-xref="I123" data-family-books-link-label="Ancestor" data-family-books-link-index-label="Ancestor Full">Ancestor</span></p>'
     + '<figure class="family-books-editor-image" data-family-books-image-kind="book-image" data-family-books-image-target="images/original.png" data-family-books-image-layout="thumb-right"><img src="/fixture.png" alt="Original caption"><figcaption>Original caption</figcaption></figure>'
-    + '<p><strong>Existing formatting</strong> and <a href="/original/relative">relative link</a></p>';
+    + '<p><span class="family-books-editor-link-chip" contenteditable="false" data-family-books-link-kind="family" data-family-books-link-xref="F123" data-family-books-link-label="Original family">Original family</span> <span class="family-books-editor-link-chip" contenteditable="false" data-family-books-link-kind="source" data-family-books-link-xref="S123" data-family-books-link-label="Original source">Original source</span></p>'
+    + '<figure data-family-books-image-kind="media" data-family-books-image-target="M123" data-family-books-image-layout="medium"><img src="/fixture.png" alt="Media caption"><figcaption>Media caption</figcaption></figure>'
+    + '<p><strong>Existing formatting</strong> and <a href="/original/relative">relative link</a></p><p id="insert-end">End marker</p>';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXc0AAAAASUVORK5CYII=', 'base64');
 
 function fixture(mode) {
@@ -27,15 +29,21 @@ function fixture(mode) {
         : mode === 'broken'
             ? '<div hidden data-wt-tinymce-loader data-wt-tinymce-language="en" data-wt-tinymce-script="/missing.js"></div>' : '';
     const people = [{xref:'I456',name:'Example Person',lifespan:'1900–1990'}];
+    const families = [{xref:'F456',label:'Example Family'}];
+    const sources = [{xref:'S456',title:'Example Certificate'}];
     const images = [{chapter_src:'images/new.png',relative:'new.png',url:'/fixture.png'}];
     return '<!doctype html><html><head><meta charset="utf-8"><style>.d-none{display:none!important} textarea{width:90%;height:300px} body{font-family:sans-serif} .tox-tinymce{min-height:620px}</style>' + (mode === 'tiny' ? '<link rel="stylesheet" href="/tiny-vendor.css">' : '') + '</head><body>'
         + '<form class="family-books-chapter-editor"><button type="button" class="family-books-insert-person" data-prefix="I">Insert person link</button>'
         + '<div id="family-books-person-picker" class="d-none"><input id="family-books-person-search"><div id="family-books-person-results"></div><input type="checkbox" id="family-books-person-use-index-label" checked></div>'
+        + '<button type="button" class="family-books-insert-person" data-prefix="F">Insert family link</button><div id="family-books-family-picker" class="d-none"><input id="family-books-family-search"><div id="family-books-family-results"></div></div>'
+        + '<button type="button" class="family-books-insert-source">Insert source link</button><div id="family-books-source-picker" class="d-none"><input id="family-books-source-search"><div id="family-books-source-results"></div></div>'
         + '<select id="family-books-image-select"><option value="images/new.png">New image</option></select><select id="family-books-image-layout"><option value="full">Full</option></select>'
         + '<button id="family-books-insert-selected-image" type="button">Insert image</button><div id="family-books-editor-status"></div>'
         + '<textarea ' + source + ' id="family-books-chapter-content" name="chapter_content">' + escapeHtml(initial) + '</textarea>'
         + '<button type="submit" class="family-books-save-chapter">Save chapter</button></form><div id="family-books-live-preview"></div>'
         + '<script type="application/json" id="family-books-person-index">' + JSON.stringify(people) + '</script>'
+        + '<script type="application/json" id="family-books-family-index">' + JSON.stringify(families) + '</script>'
+        + '<script type="application/json" id="family-books-source-index">' + JSON.stringify(sources) + '</script>'
         + '<script type="application/json" id="family-books-book-image-index">' + JSON.stringify(images) + '</script>'
         // Put the core marker after the page script, as on a real webtrees page.
         + '<script>' + script + '</script>' + loader + '</body></html>';
@@ -66,6 +74,8 @@ function assertPortable(saved, mode) {
     const result = execFileSync('php', ['tests/normalise-editor.php'], {input:saved, encoding:'utf8'});
     assert(result.includes('[[I123|Ancestor|Ancestor Full]]'), mode + ' existing record shortcode lost: ' + result);
     assert(result.includes('[[book-image|images/original.png|Original caption|thumb-right]]'), mode + ' original image metadata lost: ' + result);
+    assert(result.includes('[[F123|Original family]]') && result.includes('[[S123|Original source]]'), mode + ' existing family/source metadata lost: ' + result);
+    assert(result.includes('[[media|M123|Media caption|medium]]'), mode + ' existing media shortcode lost: ' + result);
     assert(result.includes('<strong>Existing formatting</strong>'), mode + ' formatting lost');
     assert(result.includes('href="/original/relative"'), mode + ' original relative link changed');
     return result;
@@ -102,7 +112,7 @@ try {
         range.setEnd(p.firstChild, 20);
         editor.selection.setRng(range);
     }, id);
-    await tiny.locator('.family-books-insert-person').click();
+    await tiny.locator('.family-books-insert-person[data-prefix="I"]').click();
     await tiny.locator('#family-books-person-search').fill('Example');
     await tiny.locator('.family-books-person-result').click();
     const inserted = await tiny.evaluate(id => window.tinymce.get(id).getContent(), id);
@@ -110,6 +120,22 @@ try {
     assert(inserted.includes('data-family-books-link-label="selected name"'), 'Selected iframe text not retained');
     assert(inserted.includes('data-family-books-link-index-label="Example Person"'), 'Index name not retained');
     assert(inserted.includes('Before ') && inserted.includes(' after.'), 'Insert destroyed neighbouring text');
+
+    // Family and source pickers use the same iframe/bookmark adapter.
+    for (const [button, input, result] of [
+        ['.family-books-insert-person[data-prefix="F"]', '#family-books-family-search', '.family-books-family-result'],
+        ['.family-books-insert-source', '#family-books-source-search', '.family-books-source-result']
+    ]) {
+        await tiny.evaluate(id => {
+            const editor = window.tinymce.get(id);
+            editor.focus();
+            editor.selection.select(editor.getBody().lastElementChild, true);
+            editor.selection.collapse(false);
+        }, id);
+        await tiny.locator(button).click();
+        await tiny.locator(input).fill('Example');
+        await tiny.locator(result).click();
+    }
 
     // Add a figure through the real module picker and retain caption/layout.
     await tiny.evaluate(id => {
@@ -124,6 +150,8 @@ try {
     const saved = await submit(tiny);
     const portable = assertPortable(saved, 'TinyMCE');
     assert(portable.includes('[[I456|selected name|Example Person]]'), 'Inserted record not normalised: ' + portable);
+    assert(portable.includes('[[F456|Example Family]]'), 'Inserted family not normalised: ' + portable);
+    assert(portable.includes('[[S456|Example Certificate]]'), 'Inserted source not normalised: ' + portable);
     assert(portable.includes('[[book-image|images/new.png|New caption|full]]'), 'Inserted image not normalised: ' + portable);
     assert(!errors.length, 'TinyMCE page errors: ' + errors.join('; '));
     await tiny.close();

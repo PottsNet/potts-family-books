@@ -6,7 +6,7 @@ The module is designed for digitised family booklets, migration stories, ancesto
 
 ## Version
 
-`1.1.0-beta.2`
+`1.1.0-beta.3`
 
 This beta also resolves GitHub Issue #11 by loading the individual-page **Family books** tab asynchronously. Book chapters are searched only after the tab is opened, so the initial individual page no longer waits for a full book scan.
 
