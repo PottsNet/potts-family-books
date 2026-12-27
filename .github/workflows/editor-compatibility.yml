@@ -1,0 +1,120 @@
+name: Chapter editor compatibility and beta release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ['.github/release-request.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rich-editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      archive: ${{ steps.package.outputs.archive }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: Download official editor builds
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 https://github.com/fisharebest/webtrees/releases/download/2.2.8/webtrees-2.2.8.zip -o "$RUNNER_TEMP/webtrees.zip"
+          unzip -q "$RUNNER_TEMP/webtrees.zip" -d "$RUNNER_TEMP/webtrees-release"
+          commit=87a58f89f6c5bae14af0b6568c78a72b3333472e
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/fisharebest/webtrees/$commit/public/js/tinymce.min.js" -o "$RUNNER_TEMP/tinymce.min.js"
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/fisharebest/webtrees/$commit/public/css/vendor.min.css" -o "$RUNNER_TEMP/tiny-vendor.css"
+      - name: PHP syntax
+        run: |
+          set -euo pipefail
+          php -l module.php
+          php -l tests/normalise-editor.php
+          while IFS= read -r -d '' file; do php -l "$file"; done < <(find resources -type f \( -name '*.php' -o -name '*.phtml' \) -print0)
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save --no-package-lock playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Test chapter editor, selection, portable shortcodes and fallback
+        run: node tests/editor-compatibility.mjs
+      - name: Package and verify installation ZIP
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(jq -er '.version' .github/release-request.json)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
+          jq -e '.prerelease == true' .github/release-request.json
+          php -r 'require getenv("RUNNER_TEMP") . "/webtrees-release/webtrees/vendor/autoload.php"; $module = require "module.php"; if ($module->customModuleVersion() !== $argv[1]) { throw new RuntimeException("Version mismatch"); }' "$version"
+          grep -F "$version" RELEASE_NOTES.md
+          mkdir -p dist/potts-family-books
+          cp module.php LICENSE README.md CHANGELOG.md RELEASE_NOTES.md dist/potts-family-books/
+          cp -R resources dist/potts-family-books/
+          printf '%s\n' "$version" > dist/potts-family-books/latest-version.txt
+          TZ=UTC find dist/potts-family-books -exec touch -t 200001010000 {} +
+          archive="potts-family-books-$version.zip"
+          (cd dist && TZ=UTC zip -Xqr "$archive" potts-family-books && sha256sum "$archive" > "$archive.sha256")
+          python3 - "$version" "$archive" <<'PY'
+          import sys, pathlib, zipfile
+          version, archive = sys.argv[1:]
+          root = 'potts-family-books/'
+          with zipfile.ZipFile('dist/' + archive) as z:
+              assert z.testzip() is None
+              files = {n for n in z.namelist() if not n.endswith('/')}
+              expected = {root + str(p.relative_to('dist/potts-family-books')) for p in pathlib.Path('dist/potts-family-books').rglob('*') if p.is_file()}
+              assert files == expected
+              assert all(n.startswith(root) and '..' not in pathlib.PurePosixPath(n).parts for n in files)
+              assert z.read(root + 'latest-version.txt').decode().strip() == version
+              assert z.read(root + 'module.php') == open('module.php','rb').read()
+              assert z.read(root + 'resources/views/manage.phtml') == open('resources/views/manage.phtml','rb').read()
+          PY
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-books-release
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: rich-editor
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.rich-editor.outputs.version }}
+      ARCHIVE: ${{ needs.rich-editor.outputs.archive }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: family-books-release
+          path: dist
+      - name: Publish and independently verify beta archive
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c "$ARCHIVE.sha256")
+          tag="v$VERSION"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "dist/$ARCHIVE" "dist/$ARCHIVE.sha256" --target "$GITHUB_SHA" --prerelease --title "Potts Family Book $VERSION" --notes-file RELEASE_NOTES.md
+          fi
+          gh release view "$tag" --json isDraft,isPrerelease,tagName,assets | jq -e --arg tag "$tag" --arg archive "$ARCHIVE" '.tagName == $tag and .isDraft == false and .isPrerelease == true and ([.assets[].name] | sort) == ([$archive, ($archive + ".sha256")] | sort)'
+          mkdir verified
+          gh release download "$tag" --pattern "$ARCHIVE" --pattern "$ARCHIVE.sha256" --dir verified
+          (cd verified && sha256sum -c "$ARCHIVE.sha256")
+          cmp "dist/$ARCHIVE" "verified/$ARCHIVE"
+          cmp "dist/$ARCHIVE.sha256" "verified/$ARCHIVE.sha256"
+          # Keep the existing public updater feed until the future core release is final.

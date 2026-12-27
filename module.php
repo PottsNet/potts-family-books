@@ -41,7 +41,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     use ModuleTabTrait;
 
     private const ROUTE_URL = '/tree/{tree}/family-books';
-    private const VERSION = '1.1.0-beta.2';
+    private const VERSION = '1.1.0-beta.3';
     private const BOOK_DATA_DIR = 'family-books';
     private const MAX_IMAGE_UPLOAD_BYTES = 8388608; // 8 MB
 
@@ -4356,7 +4356,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     }
 
     /**
-     * Render person/family/source shortcodes as fixed CKEditor chips.  The editor shows
+     * Render person/family/source shortcodes as fixed rich-editor chips.  The editor shows
      * a readable badge, and the save step converts it back to [[I123|Name]],
      * [[F123|Family]] or [[S123|Source]] so the chapter files remain clean and portable.
      */
@@ -4406,7 +4406,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     }
 
     /**
-     * Render image shortcodes as editable CKEditor figures. These figures show
+     * Render image shortcodes as editable rich-editor figures. These figures show
      * the real image inside the editor but keep enough data attributes to be
      * converted back to shortcodes before saving.
      */
