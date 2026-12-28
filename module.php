@@ -41,7 +41,7 @@ return new class extends AbstractModule implements ModuleCustomInterface, Module
     use ModuleTabTrait;
 
     private const ROUTE_URL = '/tree/{tree}/family-books';
-    private const VERSION = '1.1.0-beta.4';
+    private const VERSION = '1.1.0-beta.5';
     private const BOOK_DATA_DIR = 'family-books';
     private const MAX_IMAGE_UPLOAD_BYTES = 8388608; // 8 MB
 

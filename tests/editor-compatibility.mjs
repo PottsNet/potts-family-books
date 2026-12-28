@@ -52,7 +52,8 @@ function fixture(mode) {
     const sources = [{xref:'S456',title:'Example Certificate'}];
     const images = [{chapter_src:'images/new.png',relative:'new.png',url:'/fixture.png'}];
     return '<!doctype html><html><head><meta charset="utf-8"><style>.d-none{display:none!important} textarea{width:90%;height:300px} body{font-family:sans-serif} .tox-tinymce{min-height:620px}</style>' + (mode === 'tiny' ? '<link rel="stylesheet" href="/tiny-vendor.css">' : '') + '</head><body>'
-        + '<form class="family-books-chapter-editor"><button type="button" class="family-books-insert-person" data-prefix="I">Insert person link</button>'
+        + '<form id="fixture-book" data-family-books-unsaved><input name="title" value="Existing book"><input type="checkbox" name="published" checked><button type="submit">Save book details</button></form><a id="fixture-show" href="/plain">Show</a>'
+        + '<form class="family-books-chapter-editor"><input name="chapter_title" value="Existing chapter"><input name="chapter_status" value="draft"><textarea name="chapter_private_note">Existing note</textarea><button type="submit" name="action" value="update-chapter-note" id="fixture-note-save">Save status and note only</button><button type="submit" name="action" value="restore-chapter" id="fixture-restore">Restore</button><button type="button" class="family-books-insert-person" data-prefix="I">Insert person link</button>'
         + '<div id="family-books-person-picker" class="d-none"><input id="family-books-person-search"><div id="family-books-person-results"></div><input type="checkbox" id="family-books-person-use-index-label" checked></div>'
         + '<button type="button" class="family-books-insert-person" data-prefix="F">Insert family link</button><div id="family-books-family-picker" class="d-none"><input id="family-books-family-search"><div id="family-books-family-results"></div></div>'
         + '<button type="button" class="family-books-insert-source">Insert source link</button><div id="family-books-source-picker" class="d-none"><input id="family-books-source-search"><div id="family-books-source-results"></div></div>'
@@ -124,7 +125,83 @@ async function submit(page) {
     return page.evaluate(() => window.fixtureSaved);
 }
 
+// Probe the actual beforeunload handler with a cancellable browser event.
+// Browser wording is native and is not under the module's control.
+async function unloadGuard(page) {
+    return page.evaluate(() => {
+        const event = new Event('beforeunload', {cancelable: true});
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+    });
+}
+
+async function submissionGuard(page, formSelector, submitterSelector, cancel) {
+    return page.evaluate(({formSelector, submitterSelector, cancel}) => {
+        const form = document.querySelector(formSelector);
+        const submitter = document.querySelector(submitterSelector);
+        const submit = new SubmitEvent('submit', {bubbles: true, cancelable: true, submitter});
+        if (cancel) form.addEventListener('submit', event => event.preventDefault(), {once: true});
+        form.dispatchEvent(submit);
+        const unload = new Event('beforeunload', {cancelable: true});
+        window.dispatchEvent(unload);
+        // Synthetic submit does not navigate; clear the fixture's submission.
+        submit.preventDefault();
+        return unload.defaultPrevented;
+    }, {formSelector, submitterSelector, cancel});
+}
+
 try {
+    // Normal fields, checkboxes, reverted values, temporary controls, distinct
+    // form submissions, note-only saves, failed saves and backup restoration.
+    const guard = await browser.newPage();
+    await guard.goto(url + '/plain');
+    assert.equal(await unloadGuard(guard), false, 'Unchanged form must not warn');
+    await guard.locator('#fixture-book input[name=title]').fill('Changed book');
+    assert.equal(await unloadGuard(guard), true, 'Book detail edit must warn');
+    assert.equal(await submissionGuard(guard, '#fixture-book', '#fixture-book button', false), false, 'Saving the changed book must not warn');
+    assert.equal(await submissionGuard(guard, '#fixture-book', '#fixture-book button', true), true, 'Cancelled save must stay protected');
+    await guard.locator('#fixture-book input[name=title]').fill('Existing book');
+    await guard.locator('#fixture-book input[name=published]').uncheck();
+    assert.equal(await unloadGuard(guard), true, 'Checkbox edit must warn');
+    await guard.locator('#fixture-book input[name=published]').check();
+    assert.equal(await unloadGuard(guard), false, 'Reverted fields must not warn');
+    await guard.locator('.family-books-insert-person[data-prefix="I"]').click();
+    await guard.locator('#family-books-person-search').fill('Example');
+    assert.equal(await unloadGuard(guard), false, 'Temporary picker search must not warn');
+    await guard.locator('textarea[name=chapter_private_note]').fill('Changed note');
+    assert.equal(await unloadGuard(guard), true, 'Changed stage/note must warn');
+    assert.equal(await submissionGuard(guard, '.family-books-chapter-editor', '#fixture-note-save', false), false, 'Note-only save without other edits must not warn');
+    await guard.locator('#' + id).fill(initial + '<p>New chapter text</p>');
+    assert.equal(await submissionGuard(guard, '.family-books-chapter-editor', '#fixture-note-save', false), true, 'Note-only save must not silently discard text edits');
+    assert.equal(await submissionGuard(guard, '.family-books-chapter-editor', '#fixture-restore', false), true, 'Restore must not silently discard text edits');
+    assert.equal(await submissionGuard(guard, '.family-books-chapter-editor', '.family-books-save-chapter', true), true, 'Cancelled chapter save must still warn');
+    await guard.close();
+
+    // Exercise the real browser prompt on the same-tab Show link as well as the
+    // cancellation signals above. Dismissing it must keep the edited form.
+    const nav = await browser.newPage();
+    const editUrl = url + '/plain?editing=1';
+    await nav.goto(editUrl);
+    await nav.locator('#fixture-book input[name=title]').fill('Do not lose this');
+    const dialogPromise = nav.waitForEvent('dialog', {timeout: 10000});
+    const clickPromise = nav.locator('#fixture-show').click({noWaitAfter: true});
+    const dialog = await dialogPromise;
+    assert.equal(dialog.type(), 'beforeunload', 'Show must trigger the native unsaved-changes prompt');
+    await dialog.dismiss();
+    await clickPromise;
+    assert.equal(nav.url(), editUrl, 'Cancelling Show must remain on the edited page');
+    assert.equal(await nav.locator('#fixture-book input[name=title]').inputValue(), 'Do not lose this');
+    await nav.locator('#fixture-book input[name=title]').fill('Existing book');
+    await nav.locator('#fixture-show').click();
+    await nav.waitForURL(url + '/plain');
+    await nav.close();
+
+    const fullSave = await browser.newPage();
+    await fullSave.goto(url + '/plain');
+    await fullSave.locator('#' + id).fill(initial + '<p>Saved chapter text</p>');
+    assert.equal(await submissionGuard(fullSave, '.family-books-chapter-editor', '.family-books-save-chapter', false), false, 'A full chapter save must not warn');
+    await fullSave.close();
+
     const tiny = await browser.newPage();
     const errors = [];
     tiny.on('pageerror', error => errors.push(error.message));
@@ -133,6 +210,7 @@ try {
     await tiny.waitForFunction(() => document.querySelector('#family-books-editor-status').textContent.includes('Using webtrees TinyMCE'));
     assert.equal(await tiny.evaluate(() => document.querySelectorAll('.tox-tinymce').length), 1, 'Only one TinyMCE instance');
     assert.equal(await tiny.evaluate(() => !!window.CKEDITOR), false, 'No CKEditor on TinyMCE page');
+    assert.equal(await unloadGuard(tiny), false, 'TinyMCE initial HTML normalisation must not warn');
     // Select actual text in the iframe and move focus to the person picker.
     await tiny.evaluate(id => {
         const editor = window.tinymce.get(id);
@@ -147,6 +225,7 @@ try {
     await tiny.locator('#family-books-person-search').fill('Example');
     await tiny.locator('.family-books-person-result').click();
     const inserted = await tiny.evaluate(id => window.tinymce.get(id).getContent(), id);
+    assert.equal(await unloadGuard(tiny), true, 'TinyMCE inserted record must trigger unsaved warning');
     assert(inserted.includes('data-family-books-link-xref="I456"'), 'Person insert did not retain XREF');
     assert(inserted.includes('data-family-books-link-label="selected name"'), 'Selected iframe text not retained');
     assert(inserted.includes('data-family-books-link-index-label="Example Person"'), 'Index name not retained');
@@ -202,7 +281,9 @@ try {
         assert.equal(await ck.locator('#cke_' + id).count(), 1, 'One editor instance');
         assert.equal(await ck.locator('#cke_' + id).isVisible(), true, 'Visible editor');
         assert.equal(await ck.evaluate(() => !!window.tinymce), false, 'No TinyMCE on CKEditor page');
+        assert.equal(await unloadGuard(ck), false, 'CKEditor initial HTML normalisation must not warn');
         await ck.evaluate(id => { const instance = window.CKEDITOR.instances[id]; instance.insertHtml('<p>CK editing verified</p>'); }, id);
+        assert.equal(await unloadGuard(ck), true, 'CKEditor rich-text edit must warn');
         const ckSaved = await submit(ck);
         const portable = assertPortable(ckSaved, mode);
         assert(portable.includes('CK editing verified'), mode + ' typed content not submitted');
@@ -219,6 +300,7 @@ try {
     const switched = switchPage.locator('#' + id);
     assert(await switched.isVisible(), 'Plain editor not visible after switching');
     assert((await switched.inputValue()).includes('Unsaved rich text'), 'Rich edit lost when switching');
+    assert.equal(await unloadGuard(switchPage), true, 'Switching from changed CKEditor to plain mode must keep warning');
     await switched.fill((await switched.inputValue()) + '<p>Further plain edit</p>');
     const switchedSaved = assertPortable(await submit(switchPage), 'Manual CKEditor fallback');
     assert(switchedSaved.includes('Unsaved rich text') && switchedSaved.includes('Further plain edit'));
@@ -236,6 +318,7 @@ try {
         await page.waitForFunction(() => document.querySelector('#family-books-editor-status').textContent.includes('plain HTML field below'), null, {timeout:15000});
         assert(await source.isVisible(), mode + ' must restore the hidden plain textarea');
         assert.equal(await source.inputValue(), expected, mode + ' fallback lost chapter content');
+        assert.equal(await unloadGuard(page), mode === 'ck-slow', mode + ' fallback dirty state');
         assert.equal(await page.locator('#cke_' + id).count(), 0, mode + ' stale editor shell');
         await source.fill(expected + '<p>Plain source edit</p>');
         const plainSaved = await submit(page);
