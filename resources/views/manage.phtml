@@ -246,7 +246,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
                     </div>
                 </div>
 
-                <form method="post" action="<?= htmlspecialchars($manage_url, ENT_QUOTES, 'UTF-8') ?>" class="card">
+                <form method="post" action="<?= htmlspecialchars($manage_url, ENT_QUOTES, 'UTF-8') ?>" class="card" data-family-books-unsaved>
                     <div class="card-header"><strong>Edit book details</strong></div>
                     <div class="card-body">
                         <?php if (function_exists('csrf_field')) : ?>
@@ -689,7 +689,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
                 <?php endif ?>
 
                 <?php if (!$is_chapter_editing) : ?>
-                <form method="post" class="card">
+                <form method="post" class="card" data-family-books-unsaved>
                     <div class="card-header"><strong>Add new chapter</strong></div>
                     <div class="card-body">
                         <?php if (function_exists('csrf_field')) : ?>
@@ -745,7 +745,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
 
         <?php if (!$is_chapter_editing) : ?>
         <aside class="family-books-side-column">
-            <form method="post" class="card family-books-create-card" id="family-books-create-book">
+            <form method="post" class="card family-books-create-card" id="family-books-create-book" data-family-books-unsaved>
                 <div class="card-header family-books-card-header-split"><strong>Create new book</strong><span class="small text-muted">Start with the basics. More options appear after the book is created.</span></div>
                 <div class="card-body">
                     <?php if (function_exists('csrf_field')) : ?>
@@ -856,6 +856,9 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
     var bookImageList = [];
     var bookImageIndex = {};
     var previewTimer = null;
+    var chapterBaseline = null;
+    var pendingSubmission = null;
+    var guardedForms = [];
     var mediaDownloadUrlTemplate = <?= json_encode($media_download_url_template, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
 
     var peopleIndexScript = document.getElementById('family-books-person-index');
@@ -939,6 +942,98 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
 
     function sourceEditor() {
         return document.getElementById('family-books-chapter-content');
+    }
+
+    // Compare the values that are actually saved, not temporary genealogy picker
+    // controls or the editor's normalisation of the original HTML.
+    function editorBaseline(normalisedContent, originalInput) {
+        if (chapterBaseline === originalInput) {
+            chapterBaseline = normalisedContent;
+        }
+    }
+
+    function guardedValue(field) {
+        if (field === sourceEditor()) {
+            return richEditorData();
+        }
+        if (field.type === 'checkbox' || field.type === 'radio') {
+            return field.checked;
+        }
+        if (field.type === 'select-multiple') {
+            return JSON.stringify(Array.from(field.selectedOptions, function (option) { return option.value; }));
+        }
+        return field.value;
+    }
+
+    function submittedField(form, field) {
+        var submission = pendingSubmission;
+        if (!submission || submission.event.defaultPrevented || submission.form !== form) {
+            return false;
+        }
+        // The note-only command does not save the chapter's text or title/type.
+        // A restore is not a save of the currently edited content.
+        if (submission.action === 'update-chapter-note') {
+            return field.name === 'chapter_status' || field.name === 'chapter_private_note';
+        }
+        return submission.action !== 'restore-chapter';
+    }
+
+    function hasUnsavedChanges() {
+        return guardedForms.some(function (entry) {
+            return entry.fields.some(function (item) {
+                if (submittedField(entry.form, item.field)) {
+                    return false;
+                }
+                var baseline = item.field === sourceEditor() ? chapterBaseline : item.value;
+                return guardedValue(item.field) !== baseline;
+            });
+        });
+    }
+
+    function initialiseUnsavedGuard() {
+        var source = sourceEditor();
+        chapterBaseline = source ? source.value : null;
+        guardedForms = Array.from(document.querySelectorAll('form[data-family-books-unsaved], form.family-books-chapter-editor'), function (form) {
+            return {
+                form: form,
+                fields: Array.from(form.elements).filter(function (field) {
+                    return field.name && !field.disabled && !field.readOnly &&
+                        ['INPUT', 'TEXTAREA', 'SELECT'].includes(field.tagName) &&
+                        !['hidden', 'submit', 'button', 'reset', 'image', 'file'].includes(field.type);
+                }).map(function (field) {
+                    return { field: field, value: guardedValue(field) };
+                })
+            };
+        });
+        if (!guardedForms.length) {
+            return;
+        }
+        document.addEventListener('submit', function (event) {
+            var form = event.target;
+            if (!guardedForms.some(function (entry) { return entry.form === form; })) {
+                return;
+            }
+            var submitter = event.submitter;
+            var action = submitter && submitter.name === 'action' ? submitter.value : '';
+            var submission = { form: form, action: action, event: event };
+            pendingSubmission = submission;
+            // If submission is cancelled (including by another handler), a
+            // subsequent navigation must still protect any unsaved fields.
+            window.setTimeout(function () {
+                if (pendingSubmission === submission) {
+                    pendingSubmission = null;
+                }
+            }, 1000);
+        });
+        window.addEventListener('beforeunload', function (event) {
+            if (hasUnsavedChanges()) {
+                event.preventDefault();
+                event.returnValue = '';
+            }
+        });
+        window.addEventListener('pageshow', function () {
+            pendingSubmission = null;
+        });
     }
 
     function visualEditor() {
@@ -1103,6 +1198,8 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
             }
             if (ck4Instance === instance) { return; }
             clearCKStartup(source);
+            // The engine may reformat perfectly unchanged chapter HTML.
+            editorBaseline(instance.getData(), initialContent);
             if (ckPendingContent !== initialContent) {
                 instance.setData(ckPendingContent);
             }
@@ -1224,6 +1321,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
                     return;
                 }
                 source.removeEventListener('input', capturePendingInput);
+                editorBaseline(editor.getContent(), initialContent);
                 if (latestSourceContent !== initialContent) {
                     editor.setContent(latestSourceContent);
                 }
@@ -1263,6 +1361,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
         // Keep compatibility with installations that provide a CKEditor 5 build.
         if (window.ClassicEditor && typeof window.ClassicEditor.create === 'function') {
             try {
+                var classicInitialContent = source.value;
                 Promise.resolve(window.ClassicEditor.create(source, {
                     htmlSupport: { allow: [{ name: /.*/, attributes: true, classes: true, styles: true }] }
                 })).then(function (editor) {
@@ -1274,6 +1373,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
                         });
                     }
                     clearCKStartup(source);
+                    editorBaseline(editor.getData(), classicInitialContent);
                     editor.setData(ckPendingContent);
                     ck5Instance = editor;
                     richEditorKind = 'CKEditor 5';
@@ -2434,6 +2534,7 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
             }
         });
     }
+    initialiseUnsavedGuard();
     updateLivePreview();
     initialiseWebtreesRichEditor();
 
@@ -2460,7 +2561,9 @@ $book_image_folder_label = $selected_book_slug !== '' ? 'data/family-books/' . $
             }
 
             var button = form.querySelector('.family-books-save-chapter');
-            if (button) {
+            // Do not disable the full-save button when a note-only save or
+            // restore may be cancelled by the unsaved-changes warning.
+            if (button && (!event.submitter || event.submitter === button)) {
                 button.disabled = true;
                 button.textContent = 'Saving...';
             }
