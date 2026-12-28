@@ -177,6 +177,25 @@ try {
     assert.equal(await submissionGuard(guard, '.family-books-chapter-editor', '.family-books-save-chapter', true), true, 'Cancelled chapter save must still warn');
     await guard.close();
 
+    // Exercise the real browser prompt on the same-tab Show link as well as the
+    // cancellation signals above. Dismissing it must keep the edited form.
+    const nav = await browser.newPage();
+    const editUrl = url + '/plain?editing=1';
+    await nav.goto(editUrl);
+    await nav.locator('#fixture-book input[name=title]').fill('Do not lose this');
+    const dialogPromise = nav.waitForEvent('dialog', {timeout: 10000});
+    const clickPromise = nav.locator('#fixture-show').click({noWaitAfter: true});
+    const dialog = await dialogPromise;
+    assert.equal(dialog.type(), 'beforeunload', 'Show must trigger the native unsaved-changes prompt');
+    await dialog.dismiss();
+    await clickPromise;
+    assert.equal(nav.url(), editUrl, 'Cancelling Show must remain on the edited page');
+    assert.equal(await nav.locator('#fixture-book input[name=title]').inputValue(), 'Do not lose this');
+    await nav.locator('#fixture-book input[name=title]').fill('Existing book');
+    await nav.locator('#fixture-show').click();
+    await nav.waitForURL(url + '/plain');
+    await nav.close();
+
     const fullSave = await browser.newPage();
     await fullSave.goto(url + '/plain');
     await fullSave.locator('#' + id).fill(initial + '<p>Saved chapter text</p>');

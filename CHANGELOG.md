@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0-beta.5 - 2026-12-28
+
+- Warn before navigating away from unsaved book details, new book/chapter fields or chapter content (#16).
+- Compare the actual rich-editor content, accounting for the engine's initial HTML formatting and preserving guard state when switching to the plain editor.
+- Do not warn for unchanged/reverted fields or a full save; protect remaining edits on note-only saves, cancelled submissions and restores.
+- Add real browser regression coverage for the Show link and CKEditor/TinyMCE/plain HTML dirty-state checks.
+- Include the existing composer.json compatibility manifest in the release ZIP.
+
 ## 1.1.0-beta.4 - 2026-12-28
 
 - Fix competing chapter editor initialisers on webtrees 2.2 (#14), respecting the installation-relative asset URL introduced in beta.3.
