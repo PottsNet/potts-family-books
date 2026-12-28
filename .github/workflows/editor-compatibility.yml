@@ -59,7 +59,7 @@ jobs:
           php -r 'require getenv("RUNNER_TEMP") . "/webtrees-release/webtrees/vendor/autoload.php"; $module = require "module.php"; if ($module->customModuleVersion() !== $argv[1]) { throw new RuntimeException("Version mismatch"); }' "$version"
           grep -F "$version" RELEASE_NOTES.md
           mkdir -p dist/potts-family-books
-          cp module.php LICENSE README.md CHANGELOG.md RELEASE_NOTES.md dist/potts-family-books/
+          cp module.php LICENSE README.md CHANGELOG.md RELEASE_NOTES.md composer.json dist/potts-family-books/
           cp -R resources dist/potts-family-books/
           printf '%s\n' "$version" > dist/potts-family-books/latest-version.txt
           TZ=UTC find dist/potts-family-books -exec touch -t 200001010000 {} +
@@ -77,6 +77,7 @@ jobs:
               assert all(n.startswith(root) and '..' not in pathlib.PurePosixPath(n).parts for n in files)
               assert z.read(root + 'latest-version.txt').decode().strip() == version
               assert z.read(root + 'module.php') == open('module.php','rb').read()
+              assert z.read(root + 'composer.json') == open('composer.json','rb').read()
               assert z.read(root + 'resources/views/manage.phtml') == open('resources/views/manage.phtml','rb').read()
           PY
           echo "version=$version" >> "$GITHUB_OUTPUT"
