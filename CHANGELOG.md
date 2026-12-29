@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-beta.6 - 2026-12-30
+
+- Add Spanish and Catalan translations for the supplied Family Book labels.
+- Thanks to Bernat Josep Banyuls i Sala for the community translation contribution.
+
 ## 1.1.0-beta.5 - 2026-12-28
 
 - Warn before navigating away from unsaved book details, new book/chapter fields or chapter content (#16).
