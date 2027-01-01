@@ -48,6 +48,13 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Test chapter editor, selection, portable shortcodes and fallback
         run: node tests/editor-compatibility.mjs
+      - name: Retest chapter editor with official webtrees 2.2.9
+        run: |
+          set -euo pipefail
+          mv "$RUNNER_TEMP/webtrees-release" "$RUNNER_TEMP/webtrees-228"
+          curl --fail --location --retry 3 https://github.com/fisharebest/webtrees/releases/download/2.2.9/webtrees-2.2.9.zip -o "$RUNNER_TEMP/webtrees-229.zip"
+          unzip -q "$RUNNER_TEMP/webtrees-229.zip" -d "$RUNNER_TEMP/webtrees-release"
+          node tests/editor-compatibility.mjs
       - name: Package and verify installation ZIP
         id: package
         shell: bash
